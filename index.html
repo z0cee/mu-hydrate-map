@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b5fb0">
+<title>MU Hydrate Map</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2C16 2 6 14 6 20a10 10 0 0 0 20 0C26 14 16 2 16 2z' fill='%2300a6c8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{
+  --blue:#0b5fb0; --sky:#25a8e0; --teal:#13b5a5; --green:#37b26c;
+  --ink:#10283a; --muted:#607888; --line:#e3edf3; --bg:#f3f8fb; --card:#fff;
+  --ok:#1f9d5c; --warn:#d98a00; --bad:#d64545;
+  --grad:linear-gradient(135deg,#25a8e0 0%,#0b5fb0 55%,#13b5a5 100%);
+  --shadow:0 6px 24px rgba(16,40,58,.16);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+  --panel:400px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:'IBM Plex Sans Thai',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+#map{position:fixed;inset:0;z-index:1;background:#eef1ea}
+.maplibregl-ctrl-attrib{font-size:10px}
+.nogl{position:fixed;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:var(--muted)}
+
+/* ---------- top banner ---------- */
+#top{position:fixed;left:10px;right:10px;top:calc(10px + var(--safe-t));z-index:500}
+.banner{background:var(--card);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.brand{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--grad);color:#fff}
+.brand b{font-size:14px;letter-spacing:.2px}
+.brand small{opacity:.85;font-size:11px;margin-left:auto}
+.near{display:flex;align-items:center;gap:12px;padding:10px 12px;width:100%;text-align:left}
+.near .ic{flex:none;width:42px;height:42px;border-radius:14px;background:#e6f5fc;display:grid;place-items:center}
+.near .txt{flex:1;min-width:0}
+.near .lbl{font-size:11.5px;color:var(--muted)}
+.near .nm{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.near .sub{font-size:12px;color:var(--muted)}
+.near .dist{flex:none;text-align:right}
+.near .dist b{display:block;font-size:22px;line-height:1.1;color:var(--blue);font-variant-numeric:tabular-nums}
+.near .dist span{font-size:11.5px;color:var(--muted)}
+.near .go{flex:none;padding:8px 12px;border-radius:12px;background:var(--grad);color:#fff;font-weight:600;font-size:13px}
+.near .x{flex:none;width:34px;height:34px;border-radius:50%;background:#f0f4f7;display:grid;place-items:center;font-size:18px;color:var(--muted)}
+
+/* ---------- floating buttons ---------- */
+.fab{position:fixed;right:12px;z-index:400;width:50px;height:50px;border-radius:16px;background:#fff;
+  box-shadow:var(--shadow);display:grid;place-items:center;color:var(--blue)}
+#btnLocate{bottom:calc(22px + var(--safe-b))}
+#btnLayer{bottom:calc(82px + var(--safe-b))}
+#btnList{bottom:calc(142px + var(--safe-b))}
+#btnCompass{bottom:calc(202px + var(--safe-b))}
+#btnCompass[hidden]{display:none}
+#btnCompass svg{transition:transform .15s}
+#btnLocate.active{color:var(--sky)}
+
+/* ---------- หมุดตู้กดน้ำ ---------- */
+.pin-wrap{cursor:pointer}
+.pin{width:40px;height:50px;position:relative;transition:transform .18s;transform-origin:50% 100%}
+.pin svg{width:100%;height:100%;filter:drop-shadow(0 3px 4px rgba(11,60,110,.35));display:block}
+.pin.sel{transform:scale(1.25)}
+.pin.off svg{filter:grayscale(1) drop-shadow(0 3px 4px rgba(0,0,0,.25));opacity:.8}
+/* ชื่ออาคารบนแผนที่ (ตั้งตรงเสมอไม่ว่าหมุนทิศไหน) */
+.pin-wrap{z-index:2}
+.bl{z-index:1;pointer-events:none;max-width:120px;text-align:center;font-size:11.5px;font-weight:600;line-height:1.25;
+  color:#40525f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff,0 0 1px #fff}
+.bl.r2{font-size:10.5px;font-weight:500;color:#5a6b77}
+body.sat .bl{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000}
+.subdot{width:16px;height:16px;border-radius:50%;background:var(--teal);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 7px rgba(26,115,232,.22),0 1px 4px rgba(0,0,0,.3)}
+
+/* ---------- bottom sheet ---------- */
+#scrim{position:fixed;inset:0;z-index:590;background:rgba(16,40,58,.18);opacity:0;pointer-events:none;transition:opacity .25s}
+#scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:600;background:var(--card);border-radius:22px 22px 0 0;
+  box-shadow:0 -8px 30px rgba(16,40,58,.18);max-height:82vh;display:flex;flex-direction:column;
+  transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);padding-bottom:var(--safe-b)}
+.sheet.open{transform:translateY(0)}
+.grab{padding:8px 16px 0;touch-action:none}
+.handle{width:42px;height:5px;border-radius:9px;background:#d5e0e7;margin:0 auto 10px}
+.sh-head{display:flex;gap:10px;align-items:flex-start}
+.sh-head h2{margin:0;font-size:18px;line-height:1.35}
+.sh-head .en{font-size:12px;color:var(--muted)}
+.sh-close{flex:none;width:34px;height:34px;border-radius:50%;background:#f0f4f7;display:grid;place-items:center;font-size:18px;color:var(--muted);margin-left:auto}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px}
+.b-dist{background:#e6f5fc;color:var(--blue)}
+.b-open{background:#e5f6ee;color:var(--ok)}
+.b-hours{background:#eaf1fb;color:#2b5d9b}
+.b-limited{background:#fff3e0;color:#b26a00}
+.b-sum{background:#f0f4f7;color:var(--muted)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 10px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;padding:8px 14px;border-radius:12px;background:#f0f5f8;font-size:13.5px;font-weight:500;color:var(--muted);position:relative}
+.tab.on{background:var(--grad);color:#fff;box-shadow:0 3px 10px rgba(11,95,176,.3)}
+.tab .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:6px;vertical-align:middle;background:var(--ok)}
+.tab .dot.repair{background:var(--warn)} .tab .dot.broken{background:var(--bad)}
+.sh-body{overflow-y:auto;padding:12px 16px 8px;-webkit-overflow-scrolling:touch}
+.photo{position:relative;width:100%;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#e9f1f5;margin-bottom:12px}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo .more{position:absolute;right:8px;bottom:8px;background:rgba(16,40,58,.65);color:#fff;font-size:12px;padding:3px 9px;border-radius:999px}
+.photo .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center}
+.thumbs{display:flex;gap:6px;margin:-4px 0 12px}
+.thumbs img{width:56px;height:56px;object-fit:cover;border-radius:10px;opacity:.55;border:2px solid transparent}
+.thumbs img.on{opacity:1;border-color:var(--sky)}
+.status{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;margin-bottom:10px;font-weight:600}
+.st-ok{background:#e7f7ef;color:var(--ok)} .st-repair{background:#fff4e0;color:var(--warn)} .st-broken{background:#fdecec;color:var(--bad)}
+.status small{margin-left:auto;font-weight:500;font-size:12px}
+.rows{display:grid;gap:2px;background:var(--line);border-radius:14px;overflow:hidden}
+.row{display:flex;gap:10px;padding:10px 12px;background:#fff;align-items:flex-start}
+.row svg{flex:none;width:18px;height:18px;color:var(--sky);margin-top:2px}
+.row .k{font-size:12px;color:var(--muted)}
+.row .v{font-size:14px;font-weight:500;line-height:1.45}
+.note{font-size:12px;color:var(--muted);background:#f6f9fb;border-radius:12px;padding:8px 10px;margin-top:10px}
+.actions{padding:10px 16px 12px;border-top:1px solid var(--line);display:flex;gap:8px}
+.btn{flex:1;height:50px;border-radius:15px;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn-pri{background:var(--grad);color:#fff;box-shadow:0 4px 14px rgba(11,95,176,.3)}
+.btn-sec{flex:none;width:50px;background:#f0f5f8;color:var(--blue)}
+
+/* ---------- list ---------- */
+.list-item{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.list-item:last-child{border-bottom:0}
+.list-item .li-ic{flex:none;width:38px;height:38px;border-radius:12px;background:#e6f5fc;display:grid;place-items:center}
+.list-item.off .li-ic{filter:grayscale(1);opacity:.6}
+.list-item .li-t{flex:1;min-width:0}
+.list-item .li-t b{display:block;font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-item .li-t span{font-size:12px;color:var(--muted)}
+.list-item .li-d{flex:none;font-weight:600;color:var(--blue);font-variant-numeric:tabular-nums;font-size:14px}
+
+/* ---------- iPad / คอมพิวเตอร์: การ์ดไม่ยืดเต็มจอ แสดงเป็นแผงด้านซ้าย ---------- */
+@media (min-width:720px){
+  #top{right:auto;width:var(--panel);left:16px;top:calc(16px + var(--safe-t))}
+  .sheet{left:16px;right:auto;width:var(--panel);bottom:calc(16px + var(--safe-b));border-radius:22px;
+    max-height:calc(100vh - 190px - var(--safe-t) - var(--safe-b));transform:translateY(calc(100% + 40px));padding-bottom:0}
+  .handle{display:none}
+  #scrim{display:none}
+  .fab{right:16px}
+  #toast{left:calc(16px + var(--panel)/2)}
+}
+
+/* ---------- misc ---------- */
+#toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translate(-50%,20px);z-index:900;background:rgba(16,40,58,.92);
+  color:#fff;padding:10px 16px;border-radius:14px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;max-width:86vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#lightbox{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center}
+#lightbox.on{display:flex}
+#lightbox img{max-width:100%;max-height:100%;object-fit:contain}
+#lightbox button{position:absolute;top:calc(14px + var(--safe-t));right:14px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;font-size:22px}
+</style>
+</head>
+<body>
+
+<!-- สีไล่ระดับของหมุด (ใช้ร่วมกันทุกหมุด) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="pinGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2fb8ea"/><stop offset=".6" stop-color="#0b5fb0"/><stop offset="1" stop-color="#13b5a5"/></linearGradient>
+</defs></svg>
+
+<div id="map"></div>
+
+<!-- แถบจุดเติมน้ำใกล้ที่สุด -->
+<div id="top"><div class="banner">
+  <div class="brand">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 2.5S5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5z"/></svg>
+    <b>MU Hydrate Map</b><small>Keep Your Day Fresh</small>
+  </div>
+  <div id="nearBox"></div>
+</div></div>
+
+<button class="fab" id="btnCompass" aria-label="หมุนกลับเป็นทิศแบบแผนที่มหาลัย">
+  <svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 2.5 15.2 12H8.8z" fill="#e53935"/><path d="M12 21.5 8.8 12h6.4z" fill="#9aa8b4"/><circle cx="12" cy="12" r="1.6" fill="#fff"/></svg>
+</button>
+<button class="fab" id="btnList" aria-label="รายการทั้งหมด">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+</button>
+<button class="fab" id="btnLayer" aria-label="สลับแผนที่ / ภาพดาวเทียม">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/></svg>
+</button>
+<button class="fab" id="btnLocate" aria-label="ไปยังตำแหน่งของฉัน">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+</button>
+
+<div id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="sheet" id="listSheet"></div>
+<div id="toast"></div>
+<div id="lightbox"><img alt=""><button aria-label="ปิด">✕</button></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* =====================================================================
+   1) ข้อมูลจุดเติมน้ำ (แก้ไข/เพิ่มได้ที่นี่)
+   ---------------------------------------------------------------------
+   1 อาคาร = 1 หมุด, แต่ละอาคารมี points[] = จุดย่อย/ชั้น
+   ฟิลด์ของอาคาร:
+     id, name (ไทย), en (อังกฤษ)
+     access : 'open'    = บุคคลทั่วไปเข้าได้
+              'hours'   = บุคคลทั่วไป · เฉพาะเวลาทำการอาคาร
+              'limited' = เฉพาะกลุ่ม (ใส่ accessText อธิบายเพิ่ม)
+     lat,lng (ไม่ใส่ก็ได้ ระบบจะใช้ค่าเฉลี่ยพิกัดของ points)
+   ฟิลด์ของจุดย่อย:
+     floor  : เลขชั้น (0 = ชั้น G, null = ไม่ระบุชั้น)
+     tab    : ชื่อปุ่ม (ไม่ใส่ = "ชั้น X")
+     where  : จุดสังเกต
+     count  : จำนวนเครื่อง (ค่าเริ่มต้น 1)
+     type   : ประเภทเครื่อง/ระบบกรอง
+     status : 'ok' ใช้งานได้ | 'repair' ปิดปรับปรุง | 'broken' ชำรุด/เสีย
+     hours  : '08:00-17:00' หรือ '24h'
+     days   : 'all' (ตามที่สำรวจ) | 'daily' (ระบุว่าทุกวัน) | 'weekdays' (จ.–ศ.)
+     weekend: เวลาเปิดเสาร์–อาทิตย์ (ถ้ามี) เช่น '06:00-18:00'
+     lat,lng: พิกัด (ทศนิยม)
+     date   : วันที่สำรวจ (วว/ดด/ปป พ.ศ.)
+     photos : ['images/xxx.jpg', 'https://...'] ใส่ได้หลายรูป
+     note   : หมายเหตุ (ถ้ามี)
+   ---------------------------------------------------------------------
+   สถานที่ที่สำรวจแล้ว "ไม่พบ/เข้าไม่ได้" (ไม่ได้ปักหมุด):
+     เรือนไทย, พิพิธภัณฑ์ดนตรี วิทยาลัยดุริยางคศิลป์ (เฉพาะ นศ.ดุริยางค์),
+     พิพิธภัณฑ์ดนตรีอุษาคเนย์, โรงพยาบาลสัตว์ประศุอาทร,
+     ศูนย์สัตว์ทดลองแห่งชาติ (สถานที่ราชการ), อาคารกายวิทยาทาน,
+     อาคารอเนกประสงค์, สถาบันสิทธิมนุษยชนและสันติศึกษา, โรงเรียนพยาบาลรามาธิบดี
+   ===================================================================== */
+const IMG = 'images/';
+
+const BUILDINGS = [
+  { id:'mlc', name:'ศูนย์การเรียนรู้มหิดล (MLC)', en:'Mahidol Learning Center', access:'open', points:[
+    { floor:1, tab:'ใกล้ 7-Eleven', where:'บันไดหลังดอกกันภัย ใกล้ 7-Eleven', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'24h', lat:13.79413, lng:100.32109, date:'16/11/69', photos:[IMG+'p06_1.jpg'] },
+    { floor:1, tab:'จุดเก็บภาชนะ', where:'ใกล้จุดเก็บภาชนะ ชั้น 1', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'06:00-19:00', lat:13.79347, lng:100.32115, date:'16/11/69', photos:[IMG+'p06_2.jpg'] },
+    { floor:1, tab:'ตรงข้ามร้านอาหาร 1', where:'ตรงบันไดชั้น 1 ตรงข้ามร้านอาหาร', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'06:00-19:00', lat:13.79351, lng:100.32124, date:'16/11/69', photos:[IMG+'p07_1.jpg'] },
+    { floor:1, tab:'ตรงข้ามร้านอาหาร 2', where:'ตรงบันไดชั้น 1 ตรงข้ามร้านอาหาร (อีกฝั่ง)', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'06:00-19:00', lat:13.79353, lng:100.32123, date:'16/11/69', photos:[IMG+'p07_2.jpg'] },
+  ]},
+  { id:'dorm11', name:'หอพักนักศึกษา บ้านมหิดล หอ 11', en:'Bann Sri Trang (Dorm 11)', access:'limited', accessText:'พื้นที่หอพัก', points:[
+    { floor:1, where:'บริเวณจุดซักผ้าใต้หอ 11', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'24h', lat:13.79489, lng:100.31946, date:'13/11/69', photos:[IMG+'p01_2.jpg'] },
+  ]},
+  { id:'dorm10', name:'หอพักนักศึกษา บ้านมหิดล หอ 10', en:'Bann Leelawadee (Dorm 10)', access:'limited', accessText:'พื้นที่หอพัก', points:[
+    { floor:1, tab:'ใต้บันได', where:'บริเวณด้านข้างใต้บันไดหอ 10', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'24h', lat:13.79445, lng:100.32065, date:'13/11/69', photos:[IMG+'p02_1.jpg'] },
+    { floor:1, tab:'ห้อง MU BLS', where:'บริเวณห้อง MU BLS Training Center ใต้หอ 10', type:'Oasis (ตู้เติมน้ำต่อท่อ)', status:'repair', hours:'24h', lat:13.79487, lng:100.31986, date:'13/11/69', photos:[IMG+'p01_3.jpg'] },
+  ]},
+  { id:'badminton', name:'อาคารแบดมินตัน', en:'Badminton Building', access:'open', points:[
+    { floor:1, where:'เข้าอาคารมาแล้วจะอยู่ทางซ้ายมือ', type:'ตู้กดน้ำแบบต่อท่อประปา', hours:'07:00-20:00', days:'daily', lat:13.797500, lng:100.319375, date:'11/11/69', photos:[IMG+'p01_1.jpg'] },
+  ]},
+  { id:'soccer', name:'สนามฟุตบอล', en:'Soccer Field', access:'open', points:[
+    { floor:null, tab:'ข้างสนาม', where:'บริเวณสนามฟุตบอล (ใกล้ห้องล็อกเกอร์)', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79343, lng:100.31773, date:'20/12/69', photos:[IMG+'p40_1.jpg'] },
+  ]},
+  { id:'sireeruk', name:'อุทยานธรรมชาติวิทยาสิรีรุกขชาติ', en:'Sireeruckhachati Nature Learning Park', access:'open', points:[
+    { floor:null, tab:'หน้าห้องน้ำ', where:'บริเวณหน้าห้องน้ำ', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'08:00-18:00', lat:13.79132, lng:100.32022, date:'20/12/69', photos:[IMG+'p39_1.jpg'] },
+  ]},
+  { id:'sport', name:'วิทยาลัยวิทยาศาสตร์และเทคโนโลยีการกีฬา', en:'College of Sports Science and Technology', access:'hours', points:[
+    { floor:1, tab:'ข้างตู้ 7-Eleven', where:'ทางเข้าคณะ ข้างตู้ 7-Eleven', type:'ระบบกรองน้ำประปา', hours:'08:30-20:00', lat:13.79552, lng:100.32091, date:'17/11/69', photos:[IMG+'p37_2.jpg'] },
+    { floor:1, tab:'จุดที่ 2', where:'ภายในคณะ (หน้าห้องน้ำ)', type:'ระบบกรองน้ำประปา', hours:'08:30-20:00', lat:13.79551, lng:100.32132, date:'17/11/69', photos:[IMG+'p38_1.jpg'] },
+  ]},
+  { id:'badhanatala', name:'อาคารสิ่งแวดล้อมพัฒนดล', en:'Badhanatala Building', access:'hours', points:[
+    { floor:1, where:'ใกล้ห้องน้ำ ลิฟต์ บันไดหนีไฟ', type:'ระบบกรองแบบท่อประปา', status:'broken', hours:'08:00-18:00', lat:13.79483, lng:100.32161, date:'17/11/69', photos:[IMG+'p30_1.jpg'] },
+    { floor:2, where:'ใกล้ห้องน้ำ ลิฟต์ บันไดหนีไฟ', type:'ตู้กดแบบต่อท่อประปา', hours:'08:00-18:00', lat:13.79479, lng:100.32159, date:'17/11/69', photos:[IMG+'p31_1.jpg'] },
+    { floor:3, where:'ใกล้ห้องน้ำ ลิฟต์ บันไดหนีไฟ', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79513, lng:100.32122, date:'17/11/69', photos:[IMG+'p32_1.jpg'] },
+    { floor:4, where:'ใกล้ห้องน้ำ ลิฟต์ บันไดหนีไฟ', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79513, lng:100.32122, date:'17/11/69', photos:[IMG+'p33_1.jpg'] },
+  ]},
+  { id:'siriwit', name:'อาคารสิริวิทยา', en:'Siriwitthaya Building', access:'hours', points:[
+    { floor:1, tab:'ชั้น 1 · จุดที่ 1', where:'ข้างหน้าห้องน้ำ ฝั่งห้องน้ำหญิง ชั้น 1', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'07:30-18:30', lat:13.79713, lng:100.32117, date:'16/11/69', photos:[IMG+'p14_1.jpg'] },
+    { floor:1, tab:'ชั้น 1 · จุดที่ 2', where:'ข้างหน้าห้องน้ำ ฝั่งห้องน้ำหญิง ชั้น 1', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'07:30-18:30', lat:13.79725, lng:100.32107, date:'16/11/69', photos:[IMG+'p14_2.jpg'] },
+  ]},
+  { id:'pt', name:'คณะกายภาพบำบัด', en:'Faculty of Physical Therapy', access:'hours', points:[
+    { floor:1, where:'เข้าประตู เดินผ่านจุดประชาสัมพันธ์ เมื่อเห็นลิฟต์แล้วเลี้ยวซ้าย', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79754, lng:100.32193, date:'12/11/69', photos:[IMG+'p03_1.jpg'] },
+    { floor:2, where:'ขึ้นลิฟต์ จะอยู่ทางซ้ายมือ', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79764, lng:100.32223, date:'12/11/69', photos:[IMG+'p03_2.jpg'] },
+    { floor:3, where:'ขึ้นลิฟต์ จะอยู่ทางซ้ายมือ', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79762, lng:100.32229, date:'12/11/69', photos:[IMG+'p04_1.jpg'] },
+    { floor:4, where:'ขึ้นลิฟต์ จะอยู่ทางซ้ายมือ', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79761, lng:100.32229, date:'12/11/69', photos:[IMG+'p04_2.jpg'] },
+    { floor:5, where:'ขึ้นลิฟต์ จะอยู่ทางซ้ายมือ', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79753, lng:100.32218, date:'12/11/69', photos:[IMG+'p05_1.jpg'] },
+    { floor:6, where:'ขึ้นลิฟต์ จะอยู่ทางซ้ายมือ', type:'ระบบกรองแบบท่อประปา', hours:'08:30-16:30', lat:13.79757, lng:100.32218, date:'12/11/69', photos:[IMG+'p05_2.jpg'] },
+  ]},
+  { id:'mt', name:'คณะเทคนิคการแพทย์', en:'Faculty of Medical Technology', access:'hours', points:[
+    { floor:1, where:'บริเวณโรงอาหาร ชั้น 1', type:'ตู้กดแบบต่อท่อประปา', hours:'08:30-16:30', lat:13.79877, lng:100.32265, date:'13/11/69', photos:[IMG+'p05_3.jpg'] },
+  ]},
+  { id:'ipsr', name:'สถาบันวิจัยประชากรและสังคม', en:'Institute for Population and Social Research', access:'hours', points:[
+    { floor:1, tab:'ห้อง 111', where:'ห้อง 111 ห้องอาหารประชากาแฟ (ขวามือของอาคาร)', type:'ตู้กดแบบต่อท่อประปา', hours:'08:30-16:30', days:'weekdays', lat:13.79710, lng:100.32492, date:'13/11/69', photos:[IMG+'p19_2.jpg'] },
+    { floor:1, tab:'ห้อง 102', where:'ห้อง 102 (ซ้ายมือของตัวอาคาร)', type:'ตู้กดแบบตั้งพื้น', hours:'08:30-16:30', lat:13.79728, lng:100.32455, date:'13/11/69', photos:[IMG+'p20_1.jpg'] },
+  ]},
+  { id:'mb', name:'สถาบันชีววิทยาศาสตร์โมเลกุล', en:'Institute of Molecular Biosciences', access:'hours', points:[
+    { floor:1, where:'ห้อง B101 (บริเวณห้องอาหาร)', type:'ตู้กดแบบถังคว่ำ', hours:'05:00-23:00', lat:13.79736, lng:100.32607, date:'13/11/69', photos:[IMG+'p20_2.jpg'] },
+  ]},
+  { id:'eng1', name:'คณะวิศวกรรมศาสตร์ อาคาร 1', en:'Faculty of Engineering Building 1', access:'hours', points:[
+    // TODO: พิกัดในข้อมูลสำรวจซ้ำกับสำนักงานอธิการบดี (13.79475, 100.32526)
+    //       ตอนนี้ใช้จุดกึ่งกลางอาคารจาก OpenStreetMap แทน (เทียบกับแผนที่ ม.มหิดล แล้ว = อาคารหมายเลข 4 ถูกตึก)
+    //       ถ้าอยากให้หมุดตรงตำแหน่งตู้เป๊ะ (สนามเปตอง) ให้ยืนที่ตู้แล้วจดพิกัดจาก Google Maps มาแก้
+    { floor:1, where:'สนามเปตอง ทางเดินไปโรงอาหาร', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'08:00-18:00', lat:13.79602, lng:100.32485, date:'17/11/69', photos:[IMG+'p26_1.jpg'], note:'พิกัดโดยประมาณ (กึ่งกลางอาคาร)' },
+  ]},
+  { id:'eng2', name:'คณะวิศวกรรมศาสตร์ อาคาร 2', en:'Faculty of Engineering Building 2', access:'hours', points:[
+    { floor:1, where:'หลังสนามวอลเลย์บอล', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-18:00', lat:13.79579, lng:100.32380, date:'17/11/69', photos:[IMG+'p27_1.jpg'] },
+  ]},
+  { id:'eng3', name:'คณะวิศวกรรมศาสตร์ อาคาร 3', en:'Faculty of Engineering Building 3', access:'hours', points:[
+    { floor:1, where:'ข้าง 7-Eleven ใกล้ห้องน้ำ', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-18:00', lat:13.79616, lng:100.32619, date:'17/11/69', photos:[IMG+'p28_1.jpg'] },
+    { floor:3, where:'หน้าห้องวิชาภาค BME', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-18:00', lat:13.79619, lng:100.32659, date:'17/11/69', photos:[IMG+'p29_1.jpg'] },
+  ]},
+  { id:'president', name:'สำนักงานอธิการบดี', en:'Office of the President', access:'hours', points:[
+    { floor:1, tab:'ชั้น 1 · ฝั่งตะวันออก', where:'ชั้น 1 ฝั่งตะวันออก', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'08:00-18:00', lat:13.79475, lng:100.32526, date:'17/11/69', photos:[IMG+'p21_1.jpg'] },
+    { floor:1, tab:'ชั้น 1 · ฝั่งตะวันตก', where:'ชั้น 1 ฝั่งตะวันตก', type:'Oasis (ตู้เติมน้ำต่อท่อ)', hours:'08:00-18:00', lat:13.79407, lng:100.32534, date:'17/11/69', photos:[IMG+'p22_1.jpg'] },
+  ]},
+  { id:'library', name:'หอสมุดและคลังความรู้ มหาวิทยาลัยมหิดล', en:'Library and Knowledge Center', access:'hours', points:[
+    { floor:1, where:'โซน E-Lecture (โต๊ะคอมวงกลม)', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79421, lng:100.32425, date:'17/11/69', photos:[IMG+'p23_1.jpg'] },
+    { floor:2, where:'ใกล้ห้องน้ำหญิง', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79407, lng:100.32414, date:'17/11/69', photos:[IMG+'p24_1.jpg'] },
+    { floor:3, where:'ใกล้ห้องน้ำผู้พิการ', type:'ระบบกรองแบบท่อประปา', hours:'08:00-18:00', lat:13.79413, lng:100.32426, date:'17/11/69', photos:[IMG+'p25_1.jpg'] },
+  ]},
+  { id:'lt1', name:'อาคารบรรยายรวม 1', en:'Lecture Theater 1', access:'hours', points:[
+    { floor:2, where:'ชั้น 2 ติดห้องน้ำฝั่งขวา', count:2, type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79367, lng:100.32488, date:'16/11/69', photos:[IMG+'p15_1.jpg'] },
+  ]},
+  { id:'lt2', name:'อาคารบรรยายรวม 2', en:'Lecture Theater 2', access:'hours', points:[
+    { floor:2, where:'ชั้น 2 ติดห้องน้ำฝั่งขวา', count:2, type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79377, lng:100.32328, date:'16/11/69', photos:[IMG+'p15_2.jpg'] },
+  ]},
+  { id:'sci1', name:'คณะวิทยาศาสตร์ อาคาร 1', en:'Faculty of Science Building 1', access:'hours', points:[
+    { floor:1, where:'หน้าห้องน้ำ ชั้น 1', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79311, lng:100.32370, date:'16/11/69', photos:[IMG+'p08_1.jpg'] },
+    { floor:2, where:'หน้าห้องน้ำ ชั้น 2', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79304, lng:100.32371, date:'16/11/69', photos:[IMG+'p08_2.jpg'] },
+  ]},
+  { id:'sci2', name:'คณะวิทยาศาสตร์ อาคาร 2', en:'Faculty of Science Building 2', access:'hours', points:[
+    { floor:1, where:'หน้าห้องน้ำ ชั้น 1', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79204, lng:100.32369, date:'16/11/69', photos:[IMG+'p09_1.jpg'] },
+    { floor:2, where:'หน้าห้องน้ำ ชั้น 2', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79239, lng:100.32367, date:'16/11/69', photos:[IMG+'p09_2.jpg'] },
+  ]},
+  { id:'sci3', name:'คณะวิทยาศาสตร์ อาคาร 3', en:'Faculty of Science Building 3', access:'hours', points:[
+    { floor:2, where:'ตรงข้ามห้อง SC3-204', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79280, lng:100.32273, date:'16/11/69', photos:[IMG+'p10_1.jpg'] },
+    { floor:null, tab:'หน้า LAB-3', where:'ตรงข้ามห้อง LAB-3 (ไม่ระบุชั้น)', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79286, lng:100.32261, date:'16/11/69', photos:[IMG+'p10_2.jpg'] },
+    { floor:4, where:'ตรงข้ามลิฟต์ ชั้น 4', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79282, lng:100.32270, date:'16/11/69', photos:[IMG+'p11_1.jpg'] },
+  ]},
+  { id:'sci4', name:'คณะวิทยาศาสตร์ อาคาร 4', en:'Faculty of Science Building 4', access:'hours', points:[
+    { floor:2, where:'ชั้น 2', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79227, lng:100.32248, date:'16/11/69', photos:[IMG+'p11_2.jpg'] },
+    { floor:3, where:'ตรงหน้าห้อง LAB', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79233, lng:100.32253, date:'16/11/69', photos:[IMG+'p12_1.jpg'] },
+    { floor:4, tab:'ชั้น 4 · หน้า LAB', where:'ตรงหน้าห้อง LAB', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79220, lng:100.32250, date:'16/11/69', photos:[IMG+'p12_2.jpg'] },
+    { floor:4, tab:'ชั้น 4 · ใกล้ห้องน้ำ', where:'ตรงข้ามห้อง LAB ก่อนถึงห้องน้ำ', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'08:00-17:00', lat:13.79252, lng:100.32214, date:'16/11/69', photos:[IMG+'p13_1.jpg'] },
+  ]},
+  { id:'socsci', name:'คณะสังคมศาสตร์และมนุษยศาสตร์', en:'Faculty of Social Sciences and Humanities', access:'hours', points:[
+    { floor:1, where:'โรงอาหารคณะ ชั้น 1', count:2, type:'ตู้น้ำร้อน-น้ำเย็นตั้งพื้น ต่อตรงท่อประปา', hours:'06:00-15:00', days:'weekdays', lat:13.793074, lng:100.325126, date:'17/11/69', photos:[IMG+'p41_1.jpg'] },
+  ]},
+  { id:'muic', name:'วิทยาลัยนานาชาติ (อาคารเก่า)', en:'MUIC (Old Building)', access:'hours', points:[
+    { floor:1, where:'ชั้น 1', count:2, type:'ตู้น้ำร้อน-น้ำเย็นตั้งพื้น ต่อตรงท่อประปา', hours:'08:00-18:00', days:'weekdays', lat:13.792610, lng:100.326070, date:'17/11/69', photos:[IMG+'p42_1.jpg'] },
+    { floor:2, tab:'ชั้น 2 · Hall of Fame', where:'ฝั่ง HALL OF FAME', type:'ตู้น้ำเย็นตั้งพื้น แบบถังน้ำคว่ำด้านบน', hours:'08:00-18:00', days:'weekdays', lat:13.792671, lng:100.326102, date:'17/11/69', photos:[IMG+'p43_1.jpg'] },
+    // TODO: 2 จุดด้านล่างยังไม่มีพิกัดในข้อมูล — ใช้พิกัดประมาณในอาคาร (เทียบแผนที่ ม.มหิดล แล้ว = อาคารหมายเลข 20 ถูกตึก)
+    { floor:2, tab:'ชั้น 2 · Atrium 1', where:'ฝั่ง ATRIUM CANTEEN', type:'ตู้น้ำเย็นตั้งพื้น ต่อท่อประปาโดยตรง', hours:'08:00-18:00', days:'weekdays', lat:13.79265, lng:100.32608, date:'17/11/69', photos:[IMG+'p44_1.jpg'], note:'พิกัดโดยประมาณ' },
+    { floor:2, tab:'ชั้น 2 · Atrium 2', where:'ฝั่ง ATRIUM CANTEEN (ตู้ Refill Don\'t Landfill)', type:'ตู้เติมน้ำดื่ม ต่อท่อประปาโดยตรง', hours:'08:00-18:00', days:'weekdays', lat:13.79265, lng:100.32608, date:'17/11/69', photos:[IMG+'p45_1.jpg'], note:'พิกัดโดยประมาณ' },
+  ]},
+  { id:'muic2', name:'วิทยาลัยนานาชาติ (อาคารใหม่)', en:'MUIC (New Building) – Food Court', access:'hours', points:[
+    { floor:1, tab:'ฝั่ง 7-Eleven', where:'ชั้น 1 FOOD COURT ฝั่ง 7-Eleven', count:2, type:'ตู้น้ำร้อน-น้ำเย็นตั้งพื้น ต่อท่อประปาโดยตรง', hours:'08:00-18:00', days:'weekdays', lat:13.790864, lng:100.326378, date:'17/11/69', photos:[IMG+'p47_1.jpg', IMG+'p46_1.jpg'] },
+    { floor:1, tab:'ฝั่ง Food Court', where:'ชั้น 1 FOOD COURT ฝั่ง FOOD COURT', type:'ตู้เติมน้ำดื่มแบบเซ็นเซอร์ (เติมขวด) ต่อท่อประปา', hours:'08:00-18:00', days:'weekdays', lat:13.790502, lng:100.326219, date:'17/11/69', photos:[IMG+'p48_1.jpg'] },
+    { floor:1, tab:"ฝั่ง D'ORO", where:"ชั้น 1 FOOD COURT ฝั่งร้าน D'ORO EST 1999", type:'ตู้น้ำร้อน-น้ำเย็นตั้งพื้น ต่อท่อประปาโดยตรง', hours:'08:00-18:00', days:'weekdays', lat:13.790240, lng:100.326436, date:'17/11/69', photos:[IMG+'p50_1.jpg'] },
+    { floor:1, tab:'ฝั่ง U-STORE', where:'ชั้น 1 FOOD COURT ฝั่ง U-STORE', type:'ตู้น้ำร้อน-น้ำเย็นตั้งพื้น ต่อท่อประปาโดยตรง', hours:'08:00-18:00', days:'weekdays', lat:13.790201, lng:100.326375, date:'17/11/69', photos:[IMG+'p51_1.jpg'] },
+  ]},
+  { id:'nursing', name:'คณะพยาบาลศาสตร์', en:'Faculty of Nursing', access:'hours', points:[
+    { floor:1, tab:'โรงอาหาร', where:'โรงอาหารคณะพยาบาลศาสตร์', count:2, type:'ตู้กดน้ำตั้งพื้น ต่อท่อน้ำตรง 2 ก๊อก (ร้อน-เย็น)', hours:'08:00-18:00', days:'weekdays', lat:13.789107, lng:100.325611, date:'17/11/69', photos:[IMG+'p52_1.jpg'], note:'จำนวนเครื่องนับจากรูปถ่าย' },
+  ]},
+  { id:'rilca', name:'สถาบันวิจัยภาษาและวัฒนธรรมเอเชีย', en:'Research Institute for Languages and Cultures of Asia', access:'hours', points:[
+    { floor:1, where:'ชั้น 1 ตรงไปผ่านห้องสมุด', type:'ตู้กดน้ำร้อน-เย็น แบบต่อท่อกรองในตัว', hours:'08:30-16:30', days:'weekdays', lat:13.7913677, lng:100.3229665, date:'13/11/69', photos:[IMG+'p16_1.jpg'] },
+  ]},
+  { id:'musicA', name:'วิทยาลัยดุริยางคศิลป์ อาคารภูมิพลสังคีต A', en:'College of Music – Building A', access:'hours', points:[
+    { floor:0, where:'ชั้น G บริเวณโรงอาหาร', type:'ตู้ทำน้ำเย็นแบบต่อท่อกรอง', hours:'06:00-18:00', days:'weekdays', lat:13.7889341, lng:100.3246795, date:'9/11/69', photos:[IMG+'p19_1.jpg'] },
+    { floor:1, where:'ชั้น 1', type:'ตู้กดน้ำแบบถังล่าง', hours:'06:00-18:00', days:'weekdays', lat:13.7890592, lng:100.3248860, date:'9/11/69', photos:[IMG+'p18_1.jpg'] },
+  ]},
+  { id:'musicC', name:'วิทยาลัยดุริยางคศิลป์ อาคารภูมิพลสังคีต C', en:'College of Music – Building C', access:'hours', points:[
+    { floor:null, tab:'จุดเติมน้ำ', where:'อาคารภูมิพลสังคีต C', type:'ตู้กดน้ำแบบถังล่าง', hours:'06:00-18:00', days:'weekdays', lat:13.7886918, lng:100.3241729, date:'9/11/69', photos:[IMG+'p17_1.jpg'] },
+  ]},
+  { id:'vet', name:'คณะสัตวแพทยศาสตร์', en:'Faculty of Veterinary Science', access:'hours', points:[
+    { floor:2, where:'โรงอาหาร ชั้น 2', count:2, type:'ตู้กดน้ำแบบต่อท่อประปา', hours:'07:00-14:00', days:'weekdays', lat:13.79844, lng:100.31711, date:'9/11/69', photos:[IMG+'p34_1.jpg'] },
+  ]},
+  { id:'religion', name:'วิทยาลัยศาสนศึกษา', en:'College of Religious Studies', access:'hours', points:[
+    { floor:1, tab:'ชั้น 1 · ทางเข้า', where:'ชั้น 1 ตรงทางเข้า', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-19:00', days:'weekdays', weekend:'06:00-18:00', lat:13.79839, lng:100.31841, date:'8/11/69', photos:[IMG+'p34_2.jpg'] },
+    { floor:1, tab:'ชั้น 1 · หน้าลิฟต์', where:'ชั้น 1 หน้าลิฟต์', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-18:00', days:'weekdays', lat:13.79873, lng:100.31867, date:'8/11/69', photos:[IMG+'p34_3.jpg'] },
+    { floor:2, where:'หน้าลิฟต์', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-18:00', days:'weekdays', lat:13.79873, lng:100.31867, date:'8/11/69', photos:[IMG+'p35_1.jpg'] },
+    { floor:3, where:'หน้าลิฟต์', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-18:00', days:'weekdays', lat:13.79841, lng:100.31870, date:'8/11/69', photos:[IMG+'p35_2.jpg'] },
+    { floor:4, where:'หน้าลิฟต์', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-18:00', days:'weekdays', lat:13.79841, lng:100.31870, date:'8/11/69', photos:[IMG+'p35_3.jpg'] },
+  ]},
+  { id:'nicfd', name:'สถาบันแห่งชาติเพื่อการพัฒนาเด็กและครอบครัว', en:'National Institute for Child and Family Development', access:'hours', points:[
+    { floor:2, where:'หน้าห้องประชาสัมพันธ์', type:'ตู้กดน้ำตั้งพื้น ระบบ UV', hours:'06:00-19:00', days:'weekdays', lat:13.79851, lng:100.31947, date:'8/11/69', photos:[IMG+'p36_1.jpg'] },
+    { floor:3, where:'หน้าบันได', type:'ตู้กดน้ำแบบถังคว่ำ', hours:'06:00-19:00', days:'weekdays', lat:13.79858, lng:100.31975, date:'8/11/69', photos:[IMG+'p36_2.jpg'] },
+    { floor:4, where:'หน้าเคาน์เตอร์คลินิกวัยทีน', type:'ตู้กดน้ำตั้งพื้น ระบบ UV', hours:'06:00-19:00', days:'weekdays', lat:13.79832, lng:100.31978, date:'8/11/69', photos:[IMG+'p36_3.jpg'] },
+    { floor:5, where:'หน้าห้องเตรียมอาหาร (ออกจากลิฟต์เลี้ยวซ้าย)', type:'ตู้กดน้ำตั้งพื้น ระบบ UV', hours:'06:00-19:00', days:'weekdays', lat:13.79826, lng:100.31963, date:'8/11/69', photos:[IMG+'p37_1.jpg'] },
+  ]},
+];
+
+/* =====================================================================
+   2) ตั้งค่า
+   ===================================================================== */
+const CAMPUS_MAP_CORNERS = [[100.3163418, 13.7855324], [100.3160559, 13.8017260], [100.3281625, 13.8018073], [100.3284484, 13.7856137]];
+const CONFIG = {
+  // ขอบเขต ม.มหิดล ศาลายา ตามแผนที่เดินเท้า [[lng ตะวันตก, lat ใต้], [lng ตะวันออก, lat เหนือ]]
+  campus: [[100.3140, 13.7858], [100.3295, 13.8015]],
+  bearing: 270,           // ทิศเริ่มต้นของแผนที่: 270 = แบบแผนที่มหาลัย เหนืออยู่ขวา, 0 = เหนืออยู่บน
+  margin: .012,           // เลื่อน/ซูมออกดูรอบมหาวิทยาลัยได้อีกประมาณ 1.3 กม.
+  // แผนที่ ม.มหิดล แบบมีสีสัน (รูปภาพ) ปักลงพิกัดจริง: มุม [บนซ้าย, บนขวา, ล่างขวา, ล่างซ้าย] ของรูป เป็น [lng, lat]
+  campusMap: { url: 'images/campus-map.webp', corners: CAMPUS_MAP_CORNERS },
+  walkSpeed: 75,          // เมตร/นาที
+  liffId: '',             // ใส่ LIFF ID ถ้าต้องการใช้ LIFF SDK (ไม่ใส่ก็เปิดใน LINE ได้)
+  routeApi: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',
+};
+
+/* ---------- ชื่ออาคารที่แสดงบนแผนที่ (โหมด "มีชื่ออาคาร") ----------
+   [lat, lng, 'ชื่อ', ระดับ]  ระดับ 1 = อาคารหลัก แสดงเมื่อซูมระดับกลาง
+                             ระดับ 2 = อาคารย่อย แสดงเมื่อซูมเข้าใกล้
+   พิกัดจากจุดกึ่งกลางอาคารใน OpenStreetMap — เพิ่ม/แก้ชื่อได้ที่นี่ */
+const LABELS = [
+  [13.79388,100.32122,'ศูนย์การเรียนรู้มหิดล (MLC)',1], [13.79451,100.32418,'หอสมุดและคลังความรู้',1],
+  [13.79444,100.32550,'สำนักงานอธิการบดี',1], [13.79277,100.32605,'วิทยาลัยนานาชาติ (MUIC)',1],
+  [13.79052,100.32648,'อาคารกิติมาศ (MUIC)',1], [13.78953,100.32121,'มหิดลสิทธาคาร',1],
+  [13.79124,100.32001,'อุทยานสิรีรุกขชาติ',1], [13.79271,100.32342,'คณะวิทยาศาสตร์ 1-2',1],
+  [13.79269,100.32241,'คณะวิทยาศาสตร์ 3-4',1], [13.79311,100.32502,'คณะสังคมศาสตร์ฯ',1],
+  [13.78903,100.32613,'คณะพยาบาลศาสตร์',1], [13.79602,100.32485,'วิศวะ อาคาร 1',1],
+  [13.79580,100.32367,'วิศวะ อาคาร 2',1], [13.79575,100.32588,'วิศวะ อาคาร 3',1],
+  [13.79596,100.32123,'วิทยาลัยวิทยาศาสตร์การกีฬา',1], [13.79755,100.32203,'คณะกายภาพบำบัด',1],
+  [13.79875,100.32313,'คณะเทคนิคการแพทย์',1], [13.79814,100.31717,'คณะสัตวแพทยศาสตร์',1],
+  [13.79843,100.31862,'วิทยาลัยศาสนศึกษา',1], [13.79730,100.32122,'คณะศิลปศาสตร์',1],
+  [13.79343,100.31773,'สนามฟุตบอล',1], [13.79484,100.32236,'คณะสิ่งแวดล้อมฯ',1],
+  [13.79450,100.32452,'คณะ ICT',1], [13.79369,100.32484,'อาคารบรรยายรวม 1',1],
+  [13.79370,100.32326,'อาคารบรรยายรวม 2',1], [13.78889,100.32472,'วิทยาลัยดุริยางคศิลป์',1],
+  [13.78850,100.32425,'ภูมิพลสังคีต B',2], [13.78863,100.32314,'ภูมิพลสังคีต D',2],
+  [13.78899,100.32399,'ภูมิพลสังคีต C',2], [13.79044,100.32327,'พิพิธภัณฑ์ดนตรีอุษาคเนย์',2],
+  [13.79048,100.32197,'ศูนย์ประชุมมหิดลสิทธาคาร',2], [13.79053,100.32430,'เรือนไทย',2],
+  [13.79067,100.32514,'อาเซียนเฮ้าส์',2], [13.79107,100.32571,'สถาบันพัฒนาสุขภาพอาเซียน',2],
+  [13.79122,100.32330,'สถาบันวิจัยภาษาฯ',2], [13.79132,100.32629,'อาคารฝึกอบรม',2],
+  [13.79154,100.32504,'หอประชุมณัฐ ภมรประวัติ',2], [13.79157,100.32400,'สถาบันนวัตกรรมการเรียนรู้',2],
+  [13.79227,100.32610,'อาคาร PC',2], [13.79253,100.32500,'อาคารปัญญาพิพัฒน์',2],
+  [13.79370,100.32232,'บัณฑิตวิทยาลัย',2], [13.79379,100.31995,'หอพัก 1-2',2],
+  [13.79325,100.31995,'หอพัก 3-4',2], [13.79278,100.31997,'หอพัก 6-7',2],
+  [13.79242,100.31978,'หอพัก 8-9',2], [13.79434,100.32004,'หอ 10',2], [13.79495,100.31975,'หอ 11',2],
+  [13.79421,100.31916,'โรงพละอเนกประสงค์',2], [13.79470,100.31888,'สถานีรถราง',2],
+  [13.79484,100.32127,'อาคารพัฒนดล',2], [13.79606,100.31992,'อาคารอเนกประสงค์',2],
+  [13.79614,100.32239,'สถาบันโภชนาการ',2], [13.79715,100.32469,'สถาบันวิจัยประชากรฯ',2],
+  [13.79743,100.32554,'อาคารวิจัยวัคซีน',2], [13.79743,100.32633,'สถาบันชีววิทยาศาสตร์โมเลกุล',2],
+  [13.79758,100.32476,'อาคารวิจัยอุปกรณ์ชีวการแพทย์',2], [13.79765,100.31946,'อาคารแบดมินตัน',2],
+  [13.79806,100.32189,'อาคารศาลายา',2], [13.79816,100.31779,'รพ.สัตว์ประศุอาทร',2],
+  [13.79841,100.31936,'สถาบันพัฒนาเด็กและครอบครัว',2], [13.79929,100.31754,'ศูนย์สัตว์ทดลองแห่งชาติ',2],
+  [13.79857,100.32507,'อาคารนวัตกรรมชีวภัณฑ์',2], [13.79865,100.32214,'โรงเรียนพยาบาลรามาธิบดี',2],
+  [13.79871,100.32112,'หอพักพยาบาลรามาธิบดี',2], [13.79989,100.32065,'อาคารชุดพักอาศัย A',2],
+  [13.79988,100.32121,'อาคารชุดพักอาศัย B',2], [13.79985,100.32175,'อาคารชุดพักอาศัย C',2],
+  [13.79990,100.32242,'อาคารชุดพักอาศัย D',2], [13.79132,100.31662,'บ้านรักหมา',2],
+];
+
+/* =====================================================================
+   3) ตัวช่วย
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtM = m => Math.round(m).toLocaleString('th-TH') + ' ม.';
+const fmtMin = m => { const t = Math.max(1, Math.round(m / CONFIG.walkSpeed)); return t >= 60 ? `${Math.floor(t/60)} ชม. ${t%60} นาที` : `${t} นาที`; };
+function dist(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[0]-a[0])*r, dLng = (b[1]-a[1])*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const STATUS = { ok:['ใช้งานได้','st-ok'], repair:['ปิดปรับปรุง','st-repair'], broken:['ชำรุด / เสีย','st-broken'] };
+const floorName = f => f === 0 ? 'ชั้น G' : (f == null ? 'จุดบริการ' : `ชั้น ${f}`);
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h*60 + m; };
+function inRange(range, now) {
+  const [a, b] = range.split('-'); const n = now.getHours()*60 + now.getMinutes();
+  return n >= toMin(a) && n < toMin(b);
+}
+function isOpen(p, now = new Date()) {
+  if (p.hours === '24h') return true;
+  const wkend = now.getDay() === 0 || now.getDay() === 6;
+  if (p.days === 'weekdays' && wkend) return p.weekend ? inRange(p.weekend, now) : false;
+  return inRange(p.hours, now);
+}
+function fmtHours(p) {
+  if (p.hours === '24h') return 'เปิดตลอด 24 ชั่วโมง';
+  const h = p.hours.replace('-', '–') + ' น.';
+  if (p.days === 'weekdays') return `จันทร์–ศุกร์ ${h}` + (p.weekend ? `<br>เสาร์–อาทิตย์ ${p.weekend.replace('-', '–')} น.` : '<br><span style="color:var(--muted)">ปิดเสาร์–อาทิตย์</span>');
+  if (p.days === 'daily') return `ทุกวัน ${h}`;
+  return h;
+}
+const fmtDate = d => { const [dd, mm, yy] = d.split('/'); return `${dd}/${mm}/${yy.length === 2 ? '25' + yy : yy}`; };
+let toastT;
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+const ICON = {
+  pin:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  num:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  filter:'<path d="M12 3s-6 6.8-6 11a6 6 0 0 0 12 0c0-4.2-6-11-6-11z"/><path d="M9 14a3 3 0 0 0 3 3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+
+/* ---------- เตรียมข้อมูล ---------- */
+const fSort = f => f == null ? 99 : f;
+BUILDINGS.forEach(b => {
+  b.points.forEach(p => { p.count ??= 1; p.status ??= 'ok'; p.days ??= 'all'; p.photos ??= []; });
+  b.points.sort((x, y) => fSort(x.floor) - fSort(y.floor) || (x.status !== 'ok') - (y.status !== 'ok'));
+  // ตั้งชื่อปุ่ม: ชั้นซ้ำกันให้ต่อท้าย "จุดที่ n"
+  const seen = {};
+  b.points.forEach(p => { const k = floorName(p.floor); seen[k] = (seen[k] || 0) + 1; });
+  const run = {};
+  b.points.forEach(p => {
+    if (p.tab) return;
+    const k = floorName(p.floor);
+    p.tab = seen[k] > 1 ? `${k} · จุดที่ ${run[k] = (run[k] || 0) + 1}` : k;
+  });
+  if (b.lat == null) {
+    b.lat = b.points.reduce((s, p) => s + p.lat, 0) / b.points.length;
+    b.lng = b.points.reduce((s, p) => s + p.lng, 0) / b.points.length;
+  }
+  b.working = b.points.some(p => p.status === 'ok');
+  b.machines = b.points.reduce((s, p) => s + p.count, 0);
+});
+
+
+/* =====================================================================
+   4) แผนที่ (MapLibre — ทิศตามแผนที่มหาลัย / ล็อกขอบเขตเฉพาะในมหาวิทยาลัย)
+   ===================================================================== */
+const ll = a => [a[1], a[0]];   // [lat,lng] → [lng,lat] (MapLibre ใช้ลำดับ lng,lat)
+const [[W, Sth], [E, N]] = CONFIG.campus;
+
+/* แผนที่แบบคลีน: Vector tiles ฟรีจาก OpenFreeMap (ไม่ต้องใช้ API key)
+   ไม่มีตัวอักษร โทนสีแบบแผนที่เดินเท้า ม.มหิดล (ตึกสีครีม สนามหญ้าเขียว น้ำฟ้า)
+   พื้นที่นอกมหาวิทยาลัยจะถูกทำให้จางลง */
+const C = { bg:'#eef1ea', grass:'#c4e2ae', wood:'#b8dba3', pitch:'#bfe2a6', water:'#a9d6f2', bld:'#f6d889', bldLine:'#c9a14a', road:'#ffffff', casing:'#d6dde2', path:'#fbfdff' };
+const zw = (a, b) => ['interpolate', ['exponential', 1.6], ['zoom'], 14, a, 19, b];
+const cls = (...v) => ['match', ['get', 'class'], v, true, false];
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const MASK = { type: 'Feature', geometry: { type: 'Polygon', coordinates: [
+  [[99.9, 13.5], [100.8, 13.5], [100.8, 14.1], [99.9, 14.1], [99.9, 13.5]],
+  [[W, Sth], [W, N], [E, N], [E, Sth], [W, Sth]],
+] } };
+const STYLE = {
+  version: 8,
+  sources: {
+    omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap · OpenFreeMap · แผนที่ ม.มหิดล © กองกายภาพและสิ่งแวดล้อม' },
+    sat: { type: 'raster', tileSize: 256, maxzoom: 19, attribution: '© Esri World Imagery',
+           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+    mask: { type: 'geojson', data: MASK },
+    acc: { type: 'geojson', data: EMPTY },
+    route: { type: 'geojson', data: EMPTY },
+  },
+  layers: [
+    { id:'bg', type:'background', paint:{ 'background-color': C.bg } },
+    { id:'park', type:'fill', source:'omt', 'source-layer':'park', paint:{ 'fill-color': C.grass } },
+    { id:'grass', type:'fill', source:'omt', 'source-layer':'landcover', filter: cls('grass','farmland','wetland'), paint:{ 'fill-color': C.grass } },
+    { id:'wood', type:'fill', source:'omt', 'source-layer':'landcover', filter: cls('wood'), paint:{ 'fill-color': C.wood } },
+    { id:'pitch', type:'fill', source:'omt', 'source-layer':'landuse', filter: cls('pitch','track','stadium'), paint:{ 'fill-color': C.pitch, 'fill-outline-color':'#a6d18b' } },
+    { id:'water', type:'fill', source:'omt', 'source-layer':'water', paint:{ 'fill-color': C.water } },
+    { id:'waterway', type:'line', source:'omt', 'source-layer':'waterway', paint:{ 'line-color': C.water, 'line-width': zw(1, 6) } },
+    { id:'minor-case', type:'line', source:'omt', 'source-layer':'transportation', filter: cls('minor','service','track'), layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color': C.casing, 'line-width': zw(2, 14) } },
+    { id:'major-case', type:'line', source:'omt', 'source-layer':'transportation', filter: cls('motorway','trunk','primary','secondary','tertiary'), layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color': C.casing, 'line-width': zw(4, 24) } },
+    { id:'path', type:'line', source:'omt', 'source-layer':'transportation', filter: cls('path'), layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color': C.path, 'line-width': zw(1, 5) } },
+    { id:'minor', type:'line', source:'omt', 'source-layer':'transportation', filter: cls('minor','service','track'), layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color': C.road, 'line-width': zw(1.2, 11) } },
+    { id:'major', type:'line', source:'omt', 'source-layer':'transportation', filter: cls('motorway','trunk','primary','secondary','tertiary'), layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color': C.road, 'line-width': zw(2.5, 20) } },
+    { id:'building', type:'fill', source:'omt', 'source-layer':'building', minzoom: 14, paint:{ 'fill-color': C.bld, 'fill-outline-color': C.bldLine } },
+    { id:'sat', type:'raster', source:'sat', layout:{ visibility:'none' } },
+    { id:'mask', type:'fill', source:'mask', paint:{ 'fill-color':'#f4f7f8', 'fill-opacity':.45 } },
+    { id:'mask-line', type:'line', source:'mask', paint:{ 'line-color':'#8fb3c9', 'line-width':1.5, 'line-dasharray':[3, 2] } },
+    { id:'acc', type:'fill', source:'acc', paint:{ 'fill-color':'#1a73e8', 'fill-opacity':.1, 'fill-outline-color':'#1a73e8' } },
+    { id:'route-case', type:'line', source:'route', layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color':'#fff', 'line-width':10 } },
+    { id:'route', type:'line', source:'route', layout:{ 'line-cap':'round','line-join':'round' }, paint:{ 'line-color':'#0b5fb0', 'line-width':6 } },
+  ],
+};
+
+// ทิศเริ่มต้นแบบแผนที่มหาวิทยาลัย (ทิศเหนืออยู่ทางขวา) — หมุนได้ยกเว้นโหมดแผนที่ ม.มหิดล
+const bearing = CONFIG.bearing, MG = CONFIG.margin;
+let map, ready = false;
+try {
+  map = new maplibregl.Map({
+    container: 'map', style: STYLE,
+    bounds: CONFIG.campus, fitBoundsOptions: { padding: 10, bearing },
+    bearing, maxZoom: 19.5,
+    minZoom: 13, maxBounds: [[W - MG, Sth - MG], [E + MG, N + MG]],
+    pitchWithRotate: false, touchPitch: false,   // หมุนได้ แต่ไม่ให้เอียง 3D
+    attributionControl: { compact: true },
+  });
+} catch (e) {
+  document.getElementById('map').innerHTML = '<div class="nogl">อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับการแสดงแผนที่ (WebGL)<br>ลองเปิดด้วย Chrome หรือ Safari เวอร์ชันล่าสุด</div>';
+  throw e;
+}
+
+// ห้ามซูมออกกว้างเกินรอบมหาวิทยาลัย: ใช้ maxBounds (กรอบมหาลัย + CONFIG.margin) เป็นตัวจำกัด
+// หมายเหตุ: อย่าตั้ง minZoom ≥ 14 เพราะ vector tile มีถึงซูม 14 แผนที่จะไม่แสดงผล
+map.on('load', () => { ready = true; if (S.user) setAcc(); });
+
+/* ---------- ชื่ออาคาร ---------- */
+// เพิ่มป้ายชื่อเข้าแผนที่เฉพาะตอนที่ต้องแสดง (ไม่ใส่ค้างไว้ทั้งหมด เพื่อให้แผนที่ลื่น)
+const labelMarkers = LABELS.map(([lat, lng, name, r]) => ({ r,
+  m: new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: `bl r${r}`, textContent: name }), anchor: 'center' }).setLngLat([lng, lat]) }));
+let labelsOn = false;
+function syncLabels() {
+  const z = map.getZoom();
+  const lvl = !labelsOn ? 0 : z >= 17.1 ? 2 : z >= 16 ? 1 : 0;   // ซูมออก = ไม่มีชื่อ, ใกล้ขึ้นค่อยแสดง
+  labelMarkers.forEach(l => {
+    const show = l.r <= lvl;
+    if (show && !l.on) { l.m.addTo(map); l.on = true; }
+    else if (!show && l.on) { l.m.remove(); l.on = false; }
+  });
+  placeLabels();
+}
+/* จัดตำแหน่งชื่อไม่ให้ทับไอคอนตู้น้ำหรือชื่ออื่น:
+   ลองวางรอบจุดกึ่งกลางอาคารทีละตำแหน่ง (ล่าง → ขวา → ซ้าย → บน → เหนือไอคอน)
+   ตำแหน่งไหนว่างก็ใช้ ถ้าไม่ว่างเลยจะซ่อนไว้ก่อน ซูมเข้าแล้วจะโผล่ */
+const rectHit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+function placeLabels() {
+  if (!labelsOn) return;
+  const W = innerWidth, H = innerHeight;
+  // พื้นที่ที่ชื่อห้ามไปทับ: แถบบน ปุ่มลอย เครดิตแผนที่ และขอบจอ
+  const uiBox = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetWidth).map(e => { const r = e.getBoundingClientRect(); return { l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }; });
+  const blocked = uiBox('#top, .fab, .maplibregl-ctrl-attrib').concat(BUILDINGS.filter(b => b.el?.isConnected).map(b => {
+    const r = b.el.getBoundingClientRect(); return { l: r.left - 3, r: r.right + 3, t: r.top - 3, b: r.bottom + 3 };
+  }));
+  if (typeof meMarker !== 'undefined' && meMarker) {
+    const r = meMarker.getElement().getBoundingClientRect(); blocked.push({ l: r.left - 6, r: r.right + 6, t: r.top - 6, b: r.bottom + 6 });
+  }
+  labelMarkers.filter(l => l.on).sort((a, b) => a.r - b.r).forEach(l => {
+    const el = l.m.getElement(), w = el.offsetWidth, h = el.offsetHeight;
+    const p = map.project(l.m.getLngLat());
+    const gap = 5;
+    const cands = [[0, h / 2 + gap], [w / 2 + 10, 0], [-(w / 2 + 10), 0], [0, -(h / 2 + gap)],
+                   [0, -(52 + h / 2)], [0, h / 2 + 18], [w / 2 + 24, 8], [-(w / 2 + 24), 8]];
+    let best = null;
+    if (p.x > -w && p.x < W + w && p.y > -h && p.y < H + h) {   // อยู่นอกจอไม่ต้องคำนวณ
+      for (const [dx, dy] of cands) {
+        const cx = p.x + dx, cy = p.y + dy;
+        const r = { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 };
+        if (r.l < 2 || r.r > W - 2 || r.t < 2 || r.b > H - 2) continue;   // ห้ามล้นขอบจอ
+        if (blocked.some(q => rectHit(r, q))) continue;
+        best = [dx, dy, r]; break;
+      }
+    }
+    if (best) { l.m.setOffset([best[0], best[1]]); el.style.visibility = ''; blocked.push(best[2]); }
+    else el.style.visibility = 'hidden';
+  });
+}
+map.on('moveend', syncLabels);
+map.once('idle', syncLabels);
+window.addEventListener('resize', () => setTimeout(syncLabels, 100));
+
+/* ---------- ปุ่มสลับรูปแบบแผนที่: มีชื่ออาคาร → ดาวเทียม → แผนที่ ม.มหิดล (สีสัน) ---------- */
+const MODES = [
+  { id: 'named', name: 'แผนที่มีชื่ออาคาร (หมุนได้)', labels: true, sat: false, img: false },
+  { id: 'sat', name: 'ภาพดาวเทียม + ชื่ออาคาร (หมุนได้)', labels: true, sat: true, img: false },
+  { id: 'campus', name: 'แผนที่ ม.มหิดล (ทิศตามแผนที่ หมุนไม่ได้)', labels: false, sat: false, img: true },
+];
+let modeIdx = Math.max(0, MODES.findIndex(m => m.id === localStorage.getItem('muh-mode')));
+function setRotate(on) {
+  map.dragRotate[on ? 'enable' : 'disable']();
+  map.touchZoomRotate[on ? 'enableRotation' : 'disableRotation']();
+  map.keyboard[on ? 'enableRotation' : 'disableRotation']();
+  $('#btnCompass').hidden = !on;
+}
+function setImgLayer(on) {
+  if (on && !map.getSource('cmap')) {   // โหลดรูปแผนที่เฉพาะตอนเลือกโหมดนี้ (ประหยัดเน็ต)
+    map.addSource('cmap', { type: 'image', url: CONFIG.campusMap.url, coordinates: CONFIG.campusMap.corners });
+    map.addLayer({ id: 'cmap', type: 'raster', source: 'cmap', paint: { 'raster-fade-duration': 0 } }, 'mask');
+  }
+  if (map.getLayer('cmap')) map.setLayoutProperty('cmap', 'visibility', on ? 'visible' : 'none');
+}
+function applyMode(show) {
+  const m = MODES[modeIdx];
+  labelsOn = m.labels; syncLabels();
+  document.body.classList.toggle('sat', m.sat);
+  document.body.classList.toggle('cmap', m.img);
+  const apply = () => { map.setLayoutProperty('sat', 'visibility', m.sat ? 'visible' : 'none'); setImgLayer(m.img); };
+  map.isStyleLoaded() ? apply() : map.once('load', apply);
+  setRotate(!m.img);
+  if (m.img && Math.abs(map.getBearing() - norm(bearing)) > .5) map.easeTo({ bearing, duration: 400 });
+  localStorage.setItem('muh-mode', m.id);
+  if (show) toast(m.name, 1600);
+}
+const norm = b => ((b + 180) % 360 + 360) % 360 - 180;   // MapLibre เก็บ bearing ในช่วง -180..180
+/* ปุ่มเข็มทิศ: ชี้ทิศเหนือตามการหมุน กดแล้วกลับเป็นทิศแบบแผนที่มหาลัย */
+const compassNeedle = () => $('#btnCompass svg').style.transform = `rotate(${-map.getBearing()}deg)`;
+map.on('rotate', compassNeedle);
+$('#btnCompass').onclick = () => map.easeTo({ bearing, duration: 500 });
+applyMode(false); compassNeedle();
+$('#btnLayer').onclick = () => { modeIdx = (modeIdx + 1) % MODES.length; applyMode(true); };
+
+/* ---------- หมุดตู้กดน้ำ ---------- */
+const DISPENSER = `
+  <rect x="15" y="7.5" width="10" height="7" rx="2.5" fill="#c4ecfd"/>
+  <rect x="18" y="5.8" width="4" height="2.4" rx="1" fill="#fff"/>
+  <rect x="13.5" y="14.5" width="13" height="16" rx="2.6" fill="#fff"/>
+  <rect x="16" y="17.5" width="8" height="6" rx="1.3" fill="#0b5fb0"/>
+  <rect x="19.1" y="17.5" width="1.8" height="2.8" rx=".6" fill="#7fd6f7"/>
+  <rect x="16" y="25.6" width="8" height="1.8" rx=".9" fill="#a9c9df"/>`;
+const pinHTML = b => `<div class="pin ${b.working ? '' : 'off'}">
+  <svg viewBox="0 0 40 50"><path d="M20 48S5 32.5 5 20a15 15 0 0 1 30 0c0 12.5-15 28-15 28z" fill="url(#pinGrad)" stroke="#fff" stroke-width="2.5"/>${DISPENSER}</svg></div>`;
+BUILDINGS.forEach(b => {
+  b.el = document.createElement('div');
+  b.el.className = 'pin-wrap'; b.el.title = b.name; b.el.innerHTML = pinHTML(b);
+  b.el.addEventListener('click', e => { e.stopPropagation(); openBuilding(b); });
+  b.marker = new maplibregl.Marker({ element: b.el, anchor: 'bottom' }).setLngLat([b.lng, b.lat]).addTo(map);
+});
+const setSel = (b, on) => { b.el.firstElementChild.classList.toggle('sel', on); b.el.style.zIndex = on ? 5 : ''; };
+const subEl = Object.assign(document.createElement('div'), { className: 'subdot' });
+const subDot = new maplibregl.Marker({ element: subEl });
+
+/* =====================================================================
+   5) GPS แบบเรียลไทม์
+   ===================================================================== */
+const S = { user: null, acc: 0, gps: 'wait', selB: null, selP: 0, route: null, routeTarget: null, routeFrom: null, arrived: false, firstFix: true };
+var meMarker;   // var: ให้ placeLabels() อ้างถึงได้ก่อนบรรทัดนี้
+const inCampus = p => p[1] >= W && p[1] <= E && p[0] >= Sth && p[0] <= N;
+function circlePoly(c, r) {
+  const pts = [], k = r / 111320;
+  for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI; pts.push([c[1] + k * Math.cos(a) / Math.cos(c[0] * Math.PI / 180), c[0] + k * Math.sin(a)]); }
+  return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
+}
+const setAcc = () => ready && map.getSource('acc').setData(S.acc > 5 ? circlePoly(S.user, S.acc) : EMPTY);
+
+function onPos(lat, lng, acc) {
+  S.user = [lat, lng]; S.acc = acc || 0; S.gps = 'ok';
+  if (!meMarker) meMarker = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'me' }) }).setLngLat(ll(S.user)).addTo(map);
+  else meMarker.setLngLat(ll(S.user));
+  setAcc();
+  if (S.firstFix) { S.firstFix = false; if (inCampus(S.user) && !S.selB) map[ready ? 'easeTo' : 'jumpTo']({ center: ll(S.user), zoom: 17 }); }
+  $('#btnLocate').classList.add('active');
+  updateLive();
+}
+function startGPS() {
+  const demo = new URLSearchParams(location.search).get('demo');   // ทดสอบบนคอม: ?demo=13.7938,100.3215
+  if (demo) { const [a, b] = demo.split(',').map(Number); onPos(a, b, 10); return; }
+  if (!('geolocation' in navigator)) { S.gps = 'unsupported'; renderNear(); return; }
+  if (!window.isSecureContext) { S.gps = 'insecure'; renderNear(); return; }
+  navigator.geolocation.watchPosition(
+    p => onPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
+    e => { if (e.code === 1) S.gps = 'denied'; else if (!S.user) S.gps = 'error'; renderNear(); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
+  );
+}
+$('#btnLocate').onclick = () => {
+  if (S.user) {
+    if (!inCampus(S.user)) { toast('คุณอยู่นอกพื้นที่ ม.มหิดล ศาลายา'); return; }
+    map.easeTo({ center: ll(S.user), zoom: Math.max(map.getZoom(), 17) }); return;
+  }
+  if (S.gps === 'denied') toast('กรุณาอนุญาตการเข้าถึงตำแหน่งในการตั้งค่าของเบราว์เซอร์ / LINE');
+  else if (S.gps === 'insecure') toast('GPS ใช้ได้เฉพาะเว็บที่เป็น https:// หรือ localhost');
+  else { toast('กำลังค้นหาตำแหน่งของคุณ…'); startGPS(); }
+};
+
+/* ---------- คำนวณระยะ ---------- */
+function nearestPoint(b, onlyOk = true) {
+  let best = null, bd = Infinity;
+  b.points.forEach((p, i) => {
+    if (onlyOk && p.status !== 'ok') return;
+    const d = dist(S.user, [p.lat, p.lng]); if (d < bd) { bd = d; best = i; }
+  });
+  return { i: best, d: bd };
+}
+const bDist = b => S.user ? nearestPoint(b, b.working).d : null;
+function nearest() {
+  let best = null, bd = Infinity, bi = 0;
+  BUILDINGS.forEach(b => { if (!b.working) return; const n = nearestPoint(b); if (n.d < bd) { bd = n.d; best = b; bi = n.i; } });
+  return best && { b: best, d: bd, i: bi };
+}
+function updateLive() {
+  renderNear();
+  if (S.selB) { const el = $('#shDist'); if (el) el.textContent = distText(S.selB); }
+  if ($('#listSheet').classList.contains('open')) renderList();
+  if (S.routeTarget && S.user) {
+    const d = dist(S.user, S.routeTarget.ll);
+    if (d < 20 && !S.arrived) { S.arrived = true; toast('💧 ถึงจุดเติมน้ำแล้ว! เติมน้ำให้สดชื่นได้เลย', 3500); }
+    if (S.routeFrom && dist(S.user, S.routeFrom) > 40 && !S.arrived) drawRoute(false);   // เดินออกนอกเส้น → คำนวณใหม่
+  }
+}
+const distText = b => { const d = bDist(b); return d == null ? 'ไม่ทราบระยะ' : `ห่าง ${fmtM(d)}`; };
+
+/* =====================================================================
+   6) แถบจุดเติมน้ำที่ใกล้ที่สุด / โหมดนำทาง
+   ===================================================================== */
+const dispIc = `<svg width="26" height="34" viewBox="12 5 16 27">
+  <rect x="15" y="7.5" width="10" height="7" rx="2.5" fill="#8fdcf8"/><rect x="18" y="5.8" width="4" height="2.4" rx="1" fill="#0b5fb0"/>
+  <rect x="13.5" y="14.5" width="13" height="16" rx="2.6" fill="url(#pinGrad)"/><rect x="16" y="17.5" width="8" height="6" rx="1.3" fill="#fff"/>
+  <rect x="19.1" y="17.5" width="1.8" height="2.8" rx=".6" fill="#25a8e0"/><rect x="16" y="25.6" width="8" height="1.8" rx=".9" fill="#d7ecf8"/></svg>`;
+function renderNear() {
+  const box = $('#nearBox');
+  if (S.routeTarget) {
+    const d = S.user ? dist(S.user, S.routeTarget.ll) : null;
+    const walk = S.route?.dist && S.routeFrom ? Math.max(d, S.route.dist - dist(S.routeFrom, S.user)) : d;
+    box.innerHTML = `<div class="near">
+      <div class="ic">${dispIc}</div>
+      <div class="txt"><div class="lbl">กำลังนำทางไป</div><div class="nm">${esc(S.routeTarget.b.name)}</div>
+        <div class="sub">${esc(S.routeTarget.p.tab)}${S.route?.approx ? ' · เส้นตรงโดยประมาณ' : ''}</div></div>
+      <div class="dist"><b>${walk == null ? '–' : fmtM(walk)}</b><span>${walk == null ? '' : '~' + fmtMin(walk)}</span></div>
+      <button class="x" id="btnCancelRoute" aria-label="ยกเลิกเส้นทาง">✕</button></div>`;
+    $('#btnCancelRoute').onclick = clearRoute;
+    return;
+  }
+  if (S.gps !== 'ok' || !S.user) {
+    const msg = { wait: ['กำลังค้นหาตำแหน่ง GPS…', 'กรุณาอนุญาตการเข้าถึงตำแหน่ง'],
+      denied: ['ยังไม่ได้รับสิทธิ์ใช้ตำแหน่ง', 'เปิดสิทธิ์ตำแหน่งเพื่อหาจุดใกล้คุณ'],
+      error: ['ยังหาตำแหน่งไม่ได้', 'ลองออกไปที่โล่งหรือกดปุ่มตำแหน่ง'],
+      insecure: ['GPS ใช้ไม่ได้บนลิงก์ http://', 'ต้องเปิดผ่าน https:// หรือ localhost'],
+      unsupported: ['อุปกรณ์ไม่รองรับ GPS', 'เลือกจุดเติมน้ำจากแผนที่ได้เลย'] }[S.gps] || ['', ''];
+    box.innerHTML = `<button class="near" id="nearTap"><div class="ic">${dispIc}</div>
+      <div class="txt"><div class="nm">${msg[0]}</div><div class="sub">${msg[1]}</div></div>
+      <span class="go">ดูทั้งหมด</span></button>`;
+    $('#nearTap').onclick = openList;
+    return;
+  }
+  const n = nearest();
+  const far = !inCampus(S.user);
+  box.innerHTML = `<button class="near" id="nearTap">
+      <div class="ic">${dispIc}</div>
+      <div class="txt"><div class="lbl">${far ? 'คุณอยู่นอก ม.มหิดล ศาลายา · จุดที่ใกล้ที่สุด' : 'จุดเติมน้ำใกล้คุณที่สุด'}</div>
+        <div class="nm">${esc(n.b.name)}</div>
+        <div class="sub">${esc(n.b.points[n.i].tab)} · ${isOpen(n.b.points[n.i]) ? '<span style="color:var(--ok)">● เปิดอยู่</span>' : '<span style="color:var(--bad)">● นอกเวลาทำการ</span>'}</div></div>
+      <div class="dist"><b>${far && n.d >= 10000 ? (n.d / 1000).toFixed(1) + ' กม.' : fmtM(n.d)}</b><span>${far ? '' : 'เดิน ~' + fmtMin(n.d)}</span></div></button>`;
+  $('#nearTap').onclick = () => { map.jumpTo({ center: [n.b.lng, n.b.lat], zoom: Math.max(map.getZoom(), 17) }); openBuilding(n.b, n.i); };
+}
+
+/* =====================================================================
+   7) Bottom Sheet รายละเอียดอาคาร
+   ===================================================================== */
+const sheet = $('#sheet'), scrim = $('#scrim');
+const isWide = () => innerWidth >= 720;
+function accessBadge(b) {
+  if (b.access === 'open') return '<span class="badge b-open">✓ บุคคลทั่วไปเข้าได้</span>';
+  if (b.access === 'limited') return `<span class="badge b-limited">🔒 เฉพาะกลุ่ม${b.accessText ? ' · ' + esc(b.accessText) : ''}</span>`;
+  return '<span class="badge b-hours">🕘 บุคคลทั่วไป · ตามเวลาทำการ</span>';
+}
+function openBuilding(b, pIndex) {
+  closeList(true);
+  if (S.selB && S.selB !== b) setSel(S.selB, false);
+  S.selB = b; setSel(b, true);
+  // ค่าเริ่มต้น: ชั้น 1 เสมอ (ถ้าไม่มีชั้น 1 ใช้จุดแรก)
+  const f1 = b.points.findIndex(p => p.floor === 1);
+  S.selP = pIndex ?? (f1 >= 0 ? f1 : 0);
+  renderSheet();
+  sheet.classList.add('open'); scrim.classList.add('on');
+  requestAnimationFrame(() => panVisible([b.lat, b.lng]));
+}
+function closeSheet() {
+  sheet.classList.remove('open'); scrim.classList.remove('on');
+  if (S.selB) setSel(S.selB, false);
+  S.selB = null; subDot.remove();
+}
+// เลื่อนแผนที่ให้หมุดอยู่ในส่วนที่ไม่ถูกการ์ดบัง
+function panVisible(p) {
+  const pt = map.project(ll(p));
+  let cx = innerWidth / 2, cy;
+  if (isWide()) { const pw = sheet.offsetWidth + 16; cx = pw + (innerWidth - pw) / 2; cy = innerHeight / 2; }
+  else { const top = $('#top').offsetHeight + 20; cy = top + (innerHeight - sheet.offsetHeight - top) / 2; }
+  map.panBy([pt.x - cx, pt.y - cy], { duration: 400 });
+}
+function renderSheet() {
+  const b = S.selB;
+  const nOk = b.points.filter(p => p.status === 'ok').length;
+  sheet.innerHTML = `
+    <div class="grab" id="grab"><div class="handle"></div>
+      <div class="sh-head"><div><h2>${esc(b.name)}</h2><div class="en">${esc(b.en || '')}</div></div>
+        <button class="sh-close" id="shClose" aria-label="ปิด">✕</button></div>
+      <div class="meta">
+        <span class="badge b-dist">📍 <span id="shDist">${distText(b)}</span></span>
+        ${accessBadge(b)}
+        <span class="badge b-sum">${b.points.length} จุด · ${b.machines} เครื่อง${nOk < b.points.length ? ` · ใช้ได้ ${nOk}` : ''}</span>
+      </div></div>
+    ${b.points.length > 1 ? `<div class="tabs" id="tabs">${b.points.map((p, i) =>
+      `<button class="tab ${i === S.selP ? 'on' : ''}" data-i="${i}">${esc(p.tab)}${p.status !== 'ok' ? `<span class="dot ${p.status}"></span>` : ''}</button>`).join('')}</div>` : '<div style="border-bottom:1px solid var(--line)"></div>'}
+    <div class="sh-body" id="shBody"></div>
+    <div class="actions">
+      <button class="btn btn-pri" id="btnRoute">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>
+        แสดงเส้นทางเดินไปที่นี่</button>
+      <button class="btn btn-sec" id="btnFocus" aria-label="ซูมไปที่จุดนี้">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/></svg></button>
+    </div>`;
+  $('#shClose').onclick = closeSheet;
+  $('#btnRoute').onclick = () => startRoute(b, b.points[S.selP]);
+  $('#btnFocus').onclick = () => { const p = b.points[S.selP]; map.jumpTo({ center: [p.lng, p.lat], zoom: 19 }); panVisible([p.lat, p.lng]); };
+  sheet.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    S.selP = +t.dataset.i;
+    sheet.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    t.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    renderPoint();
+  });
+  enableDrag($('#grab'), sheet, closeSheet);
+  renderPoint();
+  const on = sheet.querySelector('.tab.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function renderPoint() {
+  const b = S.selB, p = b.points[S.selP];
+  const [stTxt, stCls] = STATUS[p.status];
+  const open = isOpen(p);
+  const photo = p.photos.length
+    ? `<div class="photo" id="ph"><img src="${esc(p.photos[0])}" alt="${esc(b.name + ' ' + p.tab)}" loading="lazy" onerror="this.parentNode.innerHTML='<div class=none>โหลดรูปไม่สำเร็จ</div>'">${p.photos.length > 1 ? `<span class="more">1/${p.photos.length}</span>` : ''}</div>
+       ${p.photos.length > 1 ? `<div class="thumbs">${p.photos.map((u, i) => `<img src="${esc(u)}" data-i="${i}" class="${i ? '' : 'on'}" alt="">`).join('')}</div>` : ''}`
+    : `<div class="photo"><div class="none">📷<br>ยังไม่มีรูปภาพจุดนี้</div></div>`;
+  $('#shBody').innerHTML = `${photo}
+    <div class="status ${stCls}">● ${stTxt}
+      <small>${p.status === 'ok' ? (open ? '<span style="color:var(--ok)">เปิดอยู่ตอนนี้</span>' : '<span style="color:var(--bad)">นอกเวลาทำการ</span>') : ''}</small></div>
+    <div class="rows">
+      <div class="row">${svg('pin')}<div><div class="k">จุดสังเกต · ${esc(floorName(p.floor))}</div><div class="v">${esc(p.where)}</div></div></div>
+      <div class="row">${svg('num')}<div><div class="k">จำนวนเครื่อง</div><div class="v">${p.count} เครื่อง</div></div></div>
+      <div class="row">${svg('filter')}<div><div class="k">ประเภท / ระบบกรอง</div><div class="v">${esc(p.type)}</div></div></div>
+      <div class="row">${svg('clock')}<div><div class="k">เวลาทำการ</div><div class="v">${fmtHours(p)}</div></div></div>
+      <div class="row">${svg('cal')}<div><div class="k">วันที่สำรวจล่าสุด</div><div class="v">${fmtDate(p.date)}</div></div></div>
+    </div>
+    ${p.note ? `<div class="note">หมายเหตุ: ${esc(p.note)}</div>` : ''}`;
+  $('#shBody').scrollTop = 0;
+  const ph = $('#ph');
+  if (ph) {
+    let cur = 0;
+    ph.onclick = () => openLightbox(p.photos[cur]);
+    $('#shBody').querySelectorAll('.thumbs img').forEach(t => t.onclick = () => {
+      cur = +t.dataset.i; ph.querySelector('img').src = p.photos[cur];
+      const m = ph.querySelector('.more'); if (m) m.textContent = `${cur + 1}/${p.photos.length}`;
+      $('#shBody').querySelectorAll('.thumbs img').forEach(x => x.classList.toggle('on', x === t));
+    });
+  }
+  // จุดย่อยบนแผนที่
+  if (b.points.length > 1) subDot.setLngLat([p.lng, p.lat]).addTo(map); else subDot.remove();
+}
+
+/* ---------- ปัดลงเพื่อปิด (มือถือ) ---------- */
+function enableDrag(handle, el, onClose) {
+  let y0 = null, dy = 0;
+  handle.addEventListener('touchstart', e => { if (isWide()) return; y0 = e.touches[0].clientY; dy = 0; el.style.transition = 'none'; }, { passive: true });
+  handle.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  handle.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    el.style.transition = ''; el.style.transform = '';
+    if (dy > 90) onClose(); y0 = null;
+  });
+}
+scrim.onclick = () => { closeSheet(); closeList(); };
+map.on('click', e => {
+  if (e.originalEvent?.target?.closest?.('.pin-wrap')) return;   // กดโดนหมุด ไม่ต้องปิด
+  closeSheet(); closeList();
+});
+
+/* =====================================================================
+   8) นำทางภายในแอป (Polyline)
+   ===================================================================== */
+function startRoute(b, p) {
+  if (!S.user) {
+    toast(S.gps === 'insecure' ? 'GPS ใช้ได้เฉพาะเว็บที่เป็น https://' : 'ต้องเปิดตำแหน่ง GPS ก่อน จึงจะแสดงเส้นทางได้');
+    if (S.gps === 'wait' || S.gps === 'error') startGPS(); return;
+  }
+  S.routeTarget = { b, p, ll: [p.lat, p.lng] }; S.arrived = false;
+  closeSheet();
+  drawRoute(true);
+}
+async function drawRoute(fit) {
+  const from = S.user.slice(), to = S.routeTarget.ll;
+  S.routeFrom = from;
+  let coords = null, rDist = null, approx = false;
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
+    const r = await fetch(`${CONFIG.routeApi}${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+    clearTimeout(tm);
+    const j = await r.json();
+    if (j.code === 'Ok' && j.routes?.[0]) {
+      coords = j.routes[0].geometry.coordinates;          // [lng,lat]
+      coords.unshift(ll(from)); coords.push(ll(to));
+      rDist = j.routes[0].distance;
+    }
+  } catch (e) { /* ใช้เส้นตรงแทน */ }
+  if (!S.routeTarget) return;   // ผู้ใช้ยกเลิกระหว่างโหลด
+  if (!coords) { coords = [ll(from), ll(to)]; rDist = dist(from, to); approx = true; }
+  S.route = { dist: rDist, approx };
+  map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords } });
+  map.setPaintProperty('route', 'line-dasharray', approx ? [1.5, 1.5] : [1, 0]);
+  if (fit) {
+    const bb = coords.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+    map.fitBounds(bb, { bearing: map.getBearing(), maxZoom: 18, duration: 700,
+      padding: { top: $('#top').getBoundingClientRect().bottom + 40, bottom: 70, left: isWide() ? 460 : 40, right: 90 } });
+    if (approx) toast('ไม่สามารถโหลดเส้นทางเดินได้ แสดงเป็นเส้นตรงแทน');
+  }
+  renderNear();
+}
+function clearRoute() {
+  S.routeTarget = null; S.route = null; S.routeFrom = null;
+  map.getSource('route').setData(EMPTY);
+  renderNear();
+}
+
+/* =====================================================================
+   9) รายการทั้งหมด (เรียงตามระยะทาง)
+   ===================================================================== */
+const listSheet = $('#listSheet');
+function openList() {
+  closeSheet(); renderList();
+  listSheet.classList.add('open'); scrim.classList.add('on');
+}
+function closeList(keepScrim) { listSheet.classList.remove('open'); if (!keepScrim) scrim.classList.remove('on'); }
+function renderList() {
+  const arr = BUILDINGS.map(b => ({ b, d: bDist(b) }))
+    .sort((x, y) => (y.b.working - x.b.working) || (x.d ?? 0) - (y.d ?? 0) || x.b.name.localeCompare(y.b.name, 'th'));
+  const total = BUILDINGS.reduce((s, b) => s + b.machines, 0);
+  const scroll = listSheet.querySelector('.sh-body')?.scrollTop || 0;
+  listSheet.innerHTML = `
+    <div class="grab" id="lgrab"><div class="handle"></div>
+      <div class="sh-head"><div><h2>จุดเติมน้ำทั้งหมด</h2><div class="en">${BUILDINGS.length} อาคาร · ${total} เครื่อง${S.user ? ' · เรียงจากใกล้ไปไกล' : ''}</div></div>
+      <button class="sh-close" id="lClose">✕</button></div></div>
+    <div class="sh-body" style="padding-top:4px">${arr.map(({ b, d }) => `
+      <button class="list-item ${b.working ? '' : 'off'}" data-id="${b.id}">
+        <div class="li-ic">${dispIc}</div>
+        <div class="li-t"><b>${esc(b.name)}</b><span>${b.points.length} จุด · ${b.machines} เครื่อง · ${b.working ? (b.points.some(p => p.status === 'ok' && isOpen(p)) ? '<span style="color:var(--ok)">เปิดอยู่</span>' : 'นอกเวลาทำการ') : '<span style="color:var(--bad)">ยังใช้งานไม่ได้</span>'}</span></div>
+        <div class="li-d">${d == null ? '' : fmtM(d)}</div></button>`).join('')}</div>`;
+  listSheet.querySelector('.sh-body').scrollTop = scroll;
+  $('#lClose').onclick = () => closeList();
+  listSheet.querySelectorAll('.list-item').forEach(el => el.onclick = () => {
+    const b = BUILDINGS.find(x => x.id === el.dataset.id);
+    map.jumpTo({ center: [b.lng, b.lat], zoom: 17 });
+    openBuilding(b);
+  });
+  enableDrag($('#lgrab'), listSheet, () => closeList());
+}
+$('#btnList').onclick = openList;
+
+/* ---------- ดูรูปเต็มจอ ---------- */
+function openLightbox(src) { const lb = $('#lightbox'); lb.querySelector('img').src = src; lb.classList.add('on'); }
+$('#lightbox').onclick = () => $('#lightbox').classList.remove('on');
+
+/* ---------- LINE LIFF (ไม่บังคับ) ---------- */
+if (CONFIG.liffId) {
+  const s = document.createElement('script');
+  s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+  s.onload = () => window.liff && liff.init({ liffId: CONFIG.liffId }).catch(e => console.warn('LIFF init', e));
+  document.head.appendChild(s);
+}
+
+/* ---------- เริ่มทำงาน ---------- */
+renderNear();
+startGPS();
+setInterval(() => { if (!S.routeTarget) renderNear(); }, 60000);   // อัปเดตสถานะ เปิด/ปิด ทุกนาที
+// ลิงก์ตรงไปยังอาคาร เช่น index.html?b=library (ใช้ทำ QR Code ติดหน้าตู้น้ำได้)
+const deep = BUILDINGS.find(b => b.id === new URLSearchParams(location.search).get('b'));
+if (deep) { map.jumpTo({ center: [deep.lng, deep.lat], zoom: 17 }); setTimeout(() => openBuilding(deep), 50); }
+</script>
+</body>
+</html>
