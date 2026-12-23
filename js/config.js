@@ -10,7 +10,7 @@ const CONFIG = {
   // แผนที่ ม.มหิดล แบบมีสีสัน (รูปภาพ) ปักลงพิกัดจริง: มุม [บนซ้าย, บนขวา, ล่างขวา, ล่างซ้าย] ของรูป เป็น [lng, lat]
   campusMap: { url: 'images/campus-map.webp', corners: CAMPUS_MAP_CORNERS },
   walkSpeed: 75,          // เมตร/นาที
-  liffId: '',             // ใส่ LIFF ID ถ้าต้องการใช้ LIFF SDK (ไม่ใส่ก็เปิดใน LINE ได้)
+  liffId: '2013157863-DrttPXlR',   // LIFF ID จาก LINE Developers (ลิงก์แชร์: https://liff.line.me/2013157863-DrttPXlR)
   routeApi: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',
 };
 
