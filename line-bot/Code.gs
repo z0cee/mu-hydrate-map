@@ -21,10 +21,11 @@
  *  วิธีติดตั้ง: ดูขั้นตอนในแชทที่ได้รับไฟล์นี้ (สรุปสั้นๆ)
  *    1) สร้าง Google Sheet → ส่วนขยาย → Apps Script → วางโค้ดนี้
  *    2) ตั้งค่าโปรเจกต์ → เขตเวลา (GMT+07:00) Bangkok
- *       และเพิ่ม Script Property ชื่อ CHANNEL_ACCESS_TOKEN
+ *       และเพิ่ม Script Property 2 ตัว: CHANNEL_ID, CHANNEL_SECRET
+ *       (คัดลอกจาก OA Manager → ตั้งค่า → Messaging API)
  *    3) เลือกฟังก์ชัน setup → เรียกใช้ (ครั้งเดียว)
  *    4) ทำให้ใช้งานได้ → เว็บแอป (เรียกใช้ในฐานะ: ฉัน, ผู้มีสิทธิ์เข้าถึง: ทุกคน)
- *    5) เอา URL เว็บแอปไปใส่ Webhook URL ใน LINE Developers แล้วเปิด Use webhook
+ *    5) เอา URL เว็บแอปไปใส่ "ลิงก์ Webhook" ใน OA Manager → ตั้งค่า → Messaging API แล้วกดบันทึก
  * =====================================================================
  */
 
@@ -49,11 +50,31 @@ function withLock(fn) {
 }
 
 /* ---------- LINE API ---------- */
+// token: ใช้ CHANNEL_ACCESS_TOKEN ถ้าใส่ไว้ ไม่งั้นขอ token อายุ 15 นาทีเองจาก CHANNEL_ID + CHANNEL_SECRET
+// (สองค่านี้ดูได้ใน OA Manager → ตั้งค่า → Messaging API ไม่ต้องเข้า LINE Developers)
+function accessToken() {
+  const fixed = props().getProperty('CHANNEL_ACCESS_TOKEN');
+  if (fixed) return fixed;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('LINE_TOKEN');
+  if (hit) return hit;
+  const id = props().getProperty('CHANNEL_ID'), secret = props().getProperty('CHANNEL_SECRET');
+  if (!id || !secret) throw new Error('ยังไม่ได้ใส่ Script Property CHANNEL_ID และ CHANNEL_SECRET');
+  const res = UrlFetchApp.fetch('https://api.line.me/oauth2/v3/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'client_credentials', client_id: id, client_secret: secret },
+  });
+  if (res.getResponseCode() !== 200) throw new Error('ขอ token ไม่ได้ (เช็ก CHANNEL_ID / CHANNEL_SECRET) → ' + res.getResponseCode() + ' ' + res.getContentText());
+  const tok = JSON.parse(res.getContentText());
+  cache.put('LINE_TOKEN', tok.access_token, Math.max(60, Math.min(tok.expires_in - 120, 21600)));
+  return tok.access_token;
+}
+
 function lineApi(method, path, body, host) {
   const opt = {
     method: method,
     muteHttpExceptions: true,
-    headers: { Authorization: 'Bearer ' + props().getProperty('CHANNEL_ACCESS_TOKEN') },
+    headers: { Authorization: 'Bearer ' + accessToken() },
   };
   if (body !== undefined) {
     if (body && body.getBytes) { opt.contentType = body.getContentType(); opt.payload = body.getBytes(); }   // รูปภาพ
@@ -328,7 +349,7 @@ function welcomeMsg() {
    5) ติดตั้ง — รันครั้งเดียว (หรือรันซ้ำเมื่อเปลี่ยนรูป Rich Menu)
    ===================================================================== */
 function setup() {
-  if (!props().getProperty('CHANNEL_ACCESS_TOKEN')) throw new Error('ยังไม่ได้ใส่ Script Property ชื่อ CHANNEL_ACCESS_TOKEN');
+  accessToken();   // เช็กก่อนว่าใส่ CHANNEL_ID / CHANNEL_SECRET ถูก (ไม่ถูกจะหยุดพร้อมบอกสาเหตุ)
   ensureSheets();
 
   // ลบ Rich Menu ชุดเก่าที่สคริปต์นี้เคยสร้าง (กันซ้ำเวลารัน setup ใหม่)
