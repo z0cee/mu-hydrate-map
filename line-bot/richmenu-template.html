@@ -1,0 +1,58 @@
+<!-- เทมเพลตรูป Rich Menu: เปิดไฟล์นี้ในเบราว์เซอร์แล้วต่อท้าย ?l=0 ถึง ?l=8 เพื่อดูแต่ละระดับ
+     ขนาดรูปจริง 2500x843 px · บันทึกเป็น richmenu/0.jpg … 8.jpg (ไม่เกิน 1 MB) แล้วรัน setup ใน Apps Script ใหม่ -->
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;width:2500px;height:843px;overflow:hidden;font-family:'IBM Plex Sans Thai',sans-serif;color:#fff}
+.bg{position:absolute;inset:0;background:linear-gradient(120deg,#25a8e0 0%,#0b5fb0 55%,#13b5a5 100%)}
+.p{position:absolute;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.p1{left:0;width:833px}.p2{left:833px;width:834px}.p3{left:1667px;width:833px}
+.div{position:absolute;top:110px;bottom:110px;width:4px;border-radius:4px;background:rgba(255,255,255,.28)}
+.ic{width:250px;height:250px;border-radius:70px;background:rgba(255,255,255,.16);display:grid;place-items:center;margin-bottom:44px}
+.t{font-size:108px;font-weight:700;line-height:1.15}
+.s{font-size:50px;font-weight:500;opacity:.88;margin-top:14px}
+.card{position:absolute;left:1700px;top:44px;width:766px;height:755px;border-radius:64px;background:#fff;box-shadow:0 18px 50px rgba(0,30,70,.28)}
+.p3{color:#0b5fb0}
+.row{display:flex;align-items:center;gap:46px}
+.num{font-size:190px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.num small{font-size:96px;color:#7aa4c6;font-weight:600}
+.lbl{font-size:52px;font-weight:600;color:#4f6f88;margin-top:4px}
+.btn{margin-top:46px;background:linear-gradient(120deg,#25a8e0,#0b5fb0);color:#fff;font-size:64px;font-weight:700;padding:20px 60px 26px;border-radius:999px}
+body.done .card{background:#effbf3}
+body.done .p3{color:#1f9d5c}
+body.done .btn{background:linear-gradient(120deg,#37b26c,#13b5a5)}
+</style></head><body>
+<div class="bg"></div>
+<div class="div" style="left:831px"></div>
+
+<div class="p p1">
+  <div class="ic"><svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.4" r=".6" fill="#fff"/></svg></div>
+  <div class="t">ข้อมูล</div><div class="s">วิธีใช้ · สถิติของฉัน</div>
+</div>
+<div class="p p2">
+  <div class="ic"><svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M12 21.5s-7-6.3-7-11.7A7 7 0 0 1 19 9.8c0 5.4-7 11.7-7 11.7z"/><path d="M12 6.6s-2.6 2.9-2.6 4.6a2.6 2.6 0 0 0 5.2 0c0-1.7-2.6-4.6-2.6-4.6z" fill="#fff" stroke="none"/></svg></div>
+  <div class="t">แผนที่</div><div class="s">หาจุดเติมน้ำใกล้ฉัน</div>
+</div>
+
+<div class="card"></div>
+<div class="p p3">
+  <div class="row">
+    <svg id="glass" width="230" height="320" viewBox="0 0 46 64">
+      <defs><clipPath id="cl"><path d="M5 4h36l-4.5 54a4 4 0 0 1-4 3.6h-19a4 4 0 0 1-4-3.6z"/></clipPath>
+        <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc8f0"/><stop offset="1" stop-color="#0b5fb0"/></linearGradient></defs>
+      <path d="M5 4h36l-4.5 54a4 4 0 0 1-4 3.6h-19a4 4 0 0 1-4-3.6z" fill="#e6f5fc"/>
+      <g clip-path="url(#cl)"><path id="water" fill="url(#wg)"/></g>
+      <path d="M5 4h36l-4.5 54a4 4 0 0 1-4 3.6h-19a4 4 0 0 1-4-3.6z" fill="none" stroke="#0b5fb0" stroke-width="2.6" stroke-linejoin="round"/>
+    </svg>
+    <div style="text-align:left"><div class="num"><span id="n">0</span><small>/8</small></div><div class="lbl" id="lbl">แก้ววันนี้</div></div>
+  </div>
+  <div class="btn" id="btn">ดื่มแล้ว +1</div>
+</div>
+<script>
+const L = +new URLSearchParams(location.search).get('l') || 0, G = 8;
+document.getElementById('n').textContent = L;
+const lvlY = 61.6 - (57.6 * Math.min(L, G) / G);   // ระดับน้ำ (y) จากก้นแก้วขึ้นไป
+document.getElementById('water').setAttribute('d', L ? `M0 ${lvlY} q5.75 -2.4 11.5 0 t11.5 0 t11.5 0 t11.5 0 V70 H0z` : '');
+if (L >= G) { document.body.classList.add('done'); document.getElementById('lbl').textContent = 'ครบเป้าแล้ว!'; document.getElementById('btn').textContent = 'ดื่มต่อ +1'; }
+</script>
+</body></html>
