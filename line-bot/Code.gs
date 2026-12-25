@@ -116,7 +116,7 @@ function handleEvent(ev) {
   if (cmd === 'drink') return onChange(ev.replyToken, userId, 1);
   if (cmd === 'undo') return onChange(ev.replyToken, userId, -1);
   if (cmd === 'stats') return reply(ev.replyToken, [statsMsg(userId)]);
-  if (cmd === 'info') return reply(ev.replyToken, [infoMsg(), statsMsg(userId)]);
+  if (cmd === 'info') return reply(ev.replyToken, [infoMsg()]);
   if (cmd === 'map') return reply(ev.replyToken, [mapMsg()]);
   if (cmd === 'forget') return reply(ev.replyToken, [textMsg('ต้องการลบข้อมูลการดื่มน้ำทั้งหมดของคุณใช่ไหม?\n(ลบแล้วกู้คืนไม่ได้)', [qrPostback('ยืนยันลบข้อมูล', 'forget-yes', 'ยืนยันลบข้อมูล'), qrPostback('ไม่ลบ', 'stats', 'ไม่ลบ')])]);
   if (cmd === 'forget-yes') { forgetUser(userId); return reply(ev.replyToken, [textMsg('ลบข้อมูลของคุณเรียบร้อยแล้ว 🗑️\nกด "ดื่มแล้ว" เมื่อไหร่ก็เริ่มนับใหม่ได้เลย')]); }
@@ -142,11 +142,20 @@ const USER_COLS = ['userId', 'date', 'cups', 'best', 'total', 'menu', 'history']
 
 function sheet(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
 
-function findRow(sh, key) {
+// วันที่ในชีต: เขียนเป็นตัวเลข 20261225 (ชีตแปลงเป็นวันที่เองไม่ได้)
+// ตอนอ่านรับได้ทุกแบบ: ตัวเลข, ข้อความ "2026-12-25" หรือ Date ที่ชีตแปลงไปแล้ว → "2026-12-25"
+function cellDate(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, CFG.TZ, 'yyyy-MM-dd');
+  const s = String(v).trim();
+  return /^\d{8}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : s;
+}
+const dateNum = (d) => d ? Number(String(d).replace(/-/g, '')) : '';
+
+function findRow(sh, key, norm) {
   const last = sh.getLastRow();
   if (last < 2) return 0;
   const col = sh.getRange(2, 1, last - 1, 1).getValues();
-  for (let i = 0; i < col.length; i++) if (String(col[i][0]) === key) return i + 2;
+  for (let i = 0; i < col.length; i++) if ((norm || String)(col[i][0]) === key) return i + 2;
   return 0;
 }
 function readUser(userId) {
@@ -155,14 +164,14 @@ function readUser(userId) {
   const v = sh.getRange(row, 1, 1, USER_COLS.length).getValues()[0];
   let history = {};
   try { history = JSON.parse(v[6] || '{}'); } catch (e) { /* ข้อมูลเสีย เริ่มใหม่ */ }
-  return { row: row, userId: userId, date: String(v[1]), cups: +v[2] || 0, best: +v[3] || 0, total: +v[4] || 0, menu: +v[5] || 0, history: history };
+  return { row: row, userId: userId, date: cellDate(v[1]), cups: +v[2] || 0, best: +v[3] || 0, total: +v[4] || 0, menu: +v[5] || 0, history: history };
 }
 function writeUser(u) {
   const sh = sheet('users');
   const keys = Object.keys(u.history).sort().slice(-CFG.HISTORY_DAYS), h = {};
   keys.forEach(function (k) { h[k] = u.history[k]; });
   u.history = h;
-  const vals = [[u.userId, u.date, u.cups, u.best, u.total, u.menu, JSON.stringify(h)]];
+  const vals = [[u.userId, dateNum(u.date), u.cups, u.best, u.total, u.menu, JSON.stringify(h)]];
   if (u.row) sh.getRange(u.row, 1, 1, USER_COLS.length).setValues(vals);
   else { sh.appendRow(vals[0]); u.row = sh.getLastRow(); }
 }
@@ -192,15 +201,15 @@ function changeCups(userId, delta) {
 }
 
 function addDaily(date, dCups, dUsers) {
-  const sh = sheet('daily'), row = findRow(sh, date);
-  if (!row) { sh.appendRow([date, Math.max(0, dCups), Math.max(0, dUsers)]); return { cups: Math.max(0, dCups), users: Math.max(0, dUsers) }; }
+  const sh = sheet('daily'), row = findRow(sh, date, cellDate);
+  if (!row) { sh.appendRow([dateNum(date), Math.max(0, dCups), Math.max(0, dUsers)]); return { cups: Math.max(0, dCups), users: Math.max(0, dUsers) }; }
   const v = sh.getRange(row, 2, 1, 2).getValues()[0];
   const out = { cups: Math.max(0, (+v[0] || 0) + dCups), users: Math.max(0, (+v[1] || 0) + dUsers) };
   if (dCups || dUsers) sh.getRange(row, 2, 1, 2).setValues([[out.cups, out.users]]);
   return out;
 }
 function campusToday() {
-  const sh = sheet('daily'), row = findRow(sh, dateStr(0));
+  const sh = sheet('daily'), row = findRow(sh, dateStr(0), cellDate);
   if (!row) return { cups: 0, users: 0 };
   const v = sh.getRange(row, 2, 1, 2).getValues()[0];
   return { cups: +v[0] || 0, users: +v[1] || 0 };
@@ -252,7 +261,7 @@ function resetDaily() {
   if (last < 2) return;
   const rows = sh.getRange(2, 1, last - 1, USER_COLS.length).getValues();
   const reset = [];
-  rows.forEach(function (v, i) { if (+v[5] > 0 && String(v[1]) !== today) reset.push({ id: String(v[0]), row: i + 2 }); });
+  rows.forEach(function (v, i) { if (+v[5] > 0 && cellDate(v[1]) !== today) reset.push({ id: String(v[0]), row: i + 2 }); });
   for (let i = 0; i < reset.length; i += 500) {   // LINE ให้ยกเลิกได้ครั้งละ 500 คน
     lineApi('post', '/v2/bot/richmenu/bulk/unlink', { userIds: reset.slice(i, i + 500).map(function (r) { return r.id; }) });
   }
@@ -306,15 +315,12 @@ function drinkMsg(r, delta) {
 function statsMsg(userId) {
   const u = readUser(userId), G = CFG.GOAL, today = dateStr(0);
   const todayCups = u.date === today ? u.cups : 0;
-  let sum = 0, met = 0;
-  for (let d = -6; d <= 0; d++) { const c = u.history[dateStr(d)] || 0; sum += c; if (c >= G) met++; }
   const campus = campusToday();
   const lines = [
     '📊 สถิติของฉัน',
     'วันนี้: ' + todayCups + '/' + G + ' แก้ว',
     bar(todayCups),
     '',
-    '7 วันล่าสุด: เฉลี่ย ' + (sum / 7).toFixed(1) + ' แก้ว/วัน · ครบเป้า ' + met + ' วัน',
     '🔥 ต่อเนื่องตอนนี้: ' + streakOf(u.history) + ' วัน (สูงสุด ' + u.best + ' วัน)',
     '💧 รวมทั้งหมด: ' + fmtN(u.total) + ' แก้ว',
     '',
@@ -326,16 +332,12 @@ function statsMsg(userId) {
 function infoMsg() {
   return textMsg([
     '💧 MU Hydrate — Keep Your Day Fresh',
-    'โครงการ MUGE 100 ม.มหิดล ศาลายา (SDG 3 สุขภาพดี · SDG 12 ลดขวดพลาสติก)',
     '',
     'วิธีใช้',
     '• ดื่มน้ำ 1 แก้ว → กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง',
     '• เมนูจะแสดงความคืบหน้าของคุณ และเริ่มนับใหม่ทุกเที่ยงคืน',
     '• กด "แผนที่" เพื่อหาจุดเติมน้ำใกล้ตัว พกขวดมาเติมได้ฟรี',
     '• พิมพ์ "สถิติ" ดูสถิติ · "ยกเลิก" ลบ 1 แก้ว',
-    '',
-    '🔒 ข้อมูลที่เก็บ: รหัสผู้ใช้ LINE (ไม่ใช่ชื่อ) และจำนวนแก้วต่อวัน เพื่อแสดงความคืบหน้าและสถิติรวมของโครงการ',
-    'พิมพ์ "ลบข้อมูล" เพื่อลบข้อมูลของคุณได้ทุกเมื่อ',
   ].join('\n'));
 }
 
@@ -388,14 +390,15 @@ function setup() {
 
 function ensureSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  // คอลัมน์รหัสผู้ใช้/วันที่ เก็บเป็นข้อความ ไม่ให้ชีตแปลงเป็นวันที่เอง
-  [['users', USER_COLS, 'A:B'], ['daily', ['date', 'cups', 'users'], 'A:A']].forEach(function (s) {
+  // รหัสผู้ใช้เก็บเป็นข้อความ · วันที่เก็บเป็นตัวเลข 20261225 (ดู cellDate)
+  [['users', USER_COLS, 'A:A', 'B:B'], ['daily', ['date', 'cups', 'users'], null, 'A:A']].forEach(function (s) {
     let sh = ss.getSheetByName(s[0]);
     if (!sh) {
       sh = ss.insertSheet(s[0]);
       sh.getRange(1, 1, 1, s[1].length).setValues([s[1]]);
       sh.setFrozenRows(1);
     }
-    sh.getRange(s[2]).setNumberFormat('@');
+    if (s[2]) sh.getRange(s[2]).setNumberFormat('@');
+    sh.getRange(s[3]).setNumberFormat('0');
   });
 }
