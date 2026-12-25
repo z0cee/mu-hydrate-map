@@ -2,20 +2,25 @@
  * =====================================================================
  *  MU Hydrate Bot — LINE OA นับแก้วน้ำ (Google Apps Script + Google Sheets)
  * =====================================================================
- *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [ดื่มแล้ว +1]
+ *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [ดื่มแล้ว +1 / (1 ขวด = 2 แก้ว)]
  *  - กด "ดื่มแล้ว" → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
  *    และเปลี่ยน Rich Menu ของคนนั้นเป็นรูป 3/8 (เตรียมไว้ 9 รูป 0–8)
+ *  - กดป้าย "(1 ขวด = 2 แก้ว)" ใต้ปุ่ม → บวก 2 แก้ว
  *  - ทุกเที่ยงคืน Rich Menu ทุกคนกลับเป็น 0/8
+ *  - ไฟต่อเนื่อง 🔥 = ดื่มครบ 8 แก้วติดกันทุกวัน · พลาดได้เดือนละ 3 วัน บอทกู้ไฟให้อัตโนมัติ
  *
- *  เรื่องโควตา: ทุกข้อความในไฟล์นี้เป็น "Reply" (ตอบกลับสิ่งที่ผู้ใช้กด/พิมพ์)
- *  ซึ่งไม่นับโควตา 300 ข้อความ/เดือน และการเปลี่ยน Rich Menu ก็ไม่นับเป็นข้อความ
- *  ไฟล์นี้ไม่มีการส่ง Push / Broadcast เลย
+ *  เรื่องโควตา: ข้อความตอบกลับ (Reply) และการเปลี่ยน Rich Menu ไม่นับโควตา
+ *  มีแค่ "เตือนดื่มน้ำ" ตอน 15:00 (remindDaily) ที่เป็น Push → นับโควตา 1 ข้อความ/คน
+ *  ส่งเฉพาะคนที่เปิดเตือนและยังดื่มไม่ถึง 4 แก้ว · เช็กโควตาก่อนส่ง เหลือน้อยกว่า 20 จะหยุดเอง
  *
- *  คำสั่งที่พิมพ์ได้: ดื่มน้ำ / +1 · ยกเลิก / -1 · สถิติ · ข้อมูล · แผนที่ · ลบข้อมูล
+ *  คำสั่งที่พิมพ์ได้: ดื่มน้ำ / +1 · ขวด / +2 · ยกเลิก / -1 · สถิติ · ข้อมูล · แผนที่
+ *                    เปิดเตือน · ปิดเตือน · ลบข้อมูล
  *
  *  ชีตที่ใช้ (สร้างให้อัตโนมัติตอนรัน setup):
- *    users : userId | date | cups | best | total | menu | history
+ *    users : userId | date | cups | best | total | menu | history | remind | freeze
  *            history = จำนวนแก้วย้อนหลัง 60 วัน เช่น {"2026-12-23":3}
+ *            remind  = เตือนดื่มน้ำ (ว่าง = ค่าเริ่มต้น เปิด · 0 = ปิด · 1 = เปิด)
+ *            freeze  = วันที่ใช้สิทธิ์กู้ไฟ เช่น ["2026-12-20"]
  *    daily : date | cups | users   (ยอดรวมทั้งมหาลัยต่อวัน ไว้ทำรายงาน SDG)
  *
  *  วิธีติดตั้ง: ดูขั้นตอนในแชทที่ได้รับไฟล์นี้ (สรุปสั้นๆ)
@@ -36,6 +41,13 @@ const CFG = {
   LIFF_URL: 'https://liff.line.me/2013157863-DrttPXlR',
   IMAGE_BASE: 'https://z0cee.github.io/mu-hydrate-map/line-bot/richmenu/',   // รูป 0.jpg … 8.jpg
   HISTORY_DAYS: 60,
+  BOTTLE_Y: 603,                // Rich Menu ช่องขวา: เหนือเส้นนี้ = +1 แก้ว · ใต้เส้น (ป้าย "1 ขวด") = +2 แก้ว
+  FREEZE_PER_MONTH: 3,          // กู้ไฟได้กี่วันต่อเดือน
+  REMIND_ON: true,              // คนที่ยังไม่ได้ตั้งค่า เปิดเตือนไว้ก่อน (พิมพ์ "ปิดเตือน" ได้)
+  REMIND_HOUR: 15,              // เตือนตอนบ่าย 3
+  REMIND_BELOW: 4,              // เตือนเฉพาะคนที่ยังดื่มไม่ถึงเท่านี้
+  REMIND_ACTIVE_DAYS: 7,        // เตือนเฉพาะคนที่กดภายใน 7 วันล่าสุด (คนเลิกใช้แล้วไม่เปลืองโควตา)
+  REMIND_KEEP: 20,              // เหลือโควตาไว้ให้แอดมินอย่างน้อยเท่านี้
 };
 
 /* ---------- ตัวช่วยทั่วไป ---------- */
@@ -114,7 +126,9 @@ function handleEvent(ev) {
   if (!cmd) return;
 
   if (cmd === 'drink') return onChange(ev.replyToken, userId, 1);
+  if (cmd === 'bottle') return onChange(ev.replyToken, userId, 2);
   if (cmd === 'undo') return onChange(ev.replyToken, userId, -1);
+  if (cmd === 'remind-on' || cmd === 'remind-off') return reply(ev.replyToken, [setRemind(userId, cmd === 'remind-on')]);
   if (cmd === 'stats') return reply(ev.replyToken, [statsMsg(userId)]);
   if (cmd === 'info') return reply(ev.replyToken, [infoMsg()]);
   if (cmd === 'map') return reply(ev.replyToken, [mapMsg()]);
@@ -125,6 +139,9 @@ function handleEvent(ev) {
 
 function parseText(t) {
   t = String(t || '').trim().toLowerCase();
+  if (/^เปิด\s*(การ)?เตือน/.test(t)) return 'remind-on';
+  if (/^ปิด\s*(การ)?เตือน/.test(t)) return 'remind-off';
+  if (/^\+2|ขวด|bottle/.test(t) && !/^(-1|−1|ยกเลิก)/.test(t)) return 'bottle';
   if (/^(\+1|ดื่ม|ดื่มน้ำ|ดื่มแล้ว|ดื่มน้ำแล้ว|กินน้ำ|กินน้ำแล้ว|drink|water)/.test(t)) return 'drink';
   if (/^(-1|−1|ยกเลิก|ลบแก้ว|undo)/.test(t)) return 'undo';
   if (/^ลบข้อมูล/.test(t)) return 'forget';
@@ -138,7 +155,7 @@ function parseText(t) {
 /* =====================================================================
    2) นับแก้ว + เก็บลงชีต
    ===================================================================== */
-const USER_COLS = ['userId', 'date', 'cups', 'best', 'total', 'menu', 'history'];
+const USER_COLS = ['userId', 'date', 'cups', 'best', 'total', 'menu', 'history', 'remind', 'freeze'];
 
 function sheet(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
 
@@ -162,44 +179,100 @@ function findRow(sh, key, norm) {
 }
 function readUser(userId) {
   const sh = sheet('users'), row = findRow(sh, userId);
-  if (!row) return { row: 0, userId: userId, date: '', cups: 0, best: 0, total: 0, menu: 0, history: {} };
+  if (!row) return { row: 0, userId: userId, date: '', cups: 0, best: 0, total: 0, menu: 0, history: {}, remind: '', freeze: [] };
   const v = sh.getRange(row, 1, 1, USER_COLS.length).getValues()[0];
-  let history = {};
+  let history = {}, freeze = [];
   try { history = JSON.parse(v[6] || '{}'); } catch (e) { /* ข้อมูลเสีย เริ่มใหม่ */ }
-  return { row: row, userId: userId, date: cellDate(v[1]), cups: +v[2] || 0, best: +v[3] || 0, total: +v[4] || 0, menu: +v[5] || 0, history: history };
+  try { freeze = JSON.parse(v[8] || '[]'); } catch (e) { /* ข้อมูลเสีย เริ่มใหม่ */ }
+  return { row: row, userId: userId, date: cellDate(v[1]), cups: +v[2] || 0, best: +v[3] || 0, total: +v[4] || 0, menu: +v[5] || 0,
+    history: history, remind: v[7] === '' || v[7] == null ? '' : +v[7], freeze: Array.isArray(freeze) ? freeze : [] };
 }
 function writeUser(u) {
   const sh = sheet('users');
   const keys = Object.keys(u.history).sort().slice(-CFG.HISTORY_DAYS), h = {};
   keys.forEach(function (k) { h[k] = u.history[k]; });
   u.history = h;
-  const vals = [[u.userId, dateNum(u.date), u.cups, u.best, u.total, u.menu, JSON.stringify(h)]];
+  const oldest = dateStr(-CFG.HISTORY_DAYS);
+  u.freeze = u.freeze.filter(function (d) { return d >= oldest; });
+  const vals = [[u.userId, dateNum(u.date), u.cups, u.best, u.total, u.menu, JSON.stringify(h), u.remind, JSON.stringify(u.freeze)]];
   if (u.row) sh.getRange(u.row, 1, 1, USER_COLS.length).setValues(vals);
   else { sh.appendRow(vals[0]); u.row = sh.getLastRow(); }
 }
+const remindOn = (r) => r === '' || r == null ? CFG.REMIND_ON : +r === 1;
 
-// วันต่อเนื่องที่ดื่มครบเป้า (นับย้อนจากวันนี้ ถ้าวันนี้ยังไม่ครบก็นับจากเมื่อวาน)
-function streakOf(history) {
-  let s = 0, d = (history[dateStr(0)] || 0) >= CFG.GOAL ? 0 : -1;
-  while ((history[dateStr(d)] || 0) >= CFG.GOAL) { s++; d--; }
+/* ---------- ไฟต่อเนื่อง 🔥 + กู้ไฟ 🛟 ---------- */
+const metGoal = (u, d) => (u.history[dateStr(d)] || 0) >= CFG.GOAL;
+const frozen = (u, d) => u.freeze.indexOf(dateStr(d)) >= 0;
+
+// ไฟต่อเนื่อง = วันที่ดื่มครบติดกัน นับถึงวัน `from` (0 = วันนี้, -1 = เมื่อวาน) · วันที่กู้ไฟไว้ไม่นับเพิ่ม แต่ไฟไม่ขาด
+function streakFrom(u, from) {
+  let s = 0;
+  for (let d = from; d > -400; d--) {
+    if (metGoal(u, d)) s++;
+    else if (!frozen(u, d)) break;
+  }
   return s;
+}
+// ไฟตอนนี้: ถ้าวันนี้ครบแล้วนับรวมวันนี้ ถ้ายังไม่ครบนับถึงเมื่อวาน (วันนี้ยังมีเวลา)
+const streakOf = (u) => streakFrom(u, metGoal(u, 0) ? 0 : -1);
+// สูงสุด: เก็บในชีตเฉพาะไฟของวันที่จบไปแล้ว (กดครบแล้วยกเลิก ค่าสูงสุดจะไม่ค้าง)
+const bestOf = (u) => Math.max(u.best, streakOf(u));
+function freezeLeft(u) {
+  const m = dateStr(0).slice(0, 7);
+  return Math.max(0, CFG.FREEZE_PER_MONTH - u.freeze.filter(function (d) { return d.slice(0, 7) === m; }).length);
+}
+
+// วันที่ผ่านมาแล้วดื่มไม่ครบ (ต่อจากไฟที่มีอยู่) → ใช้สิทธิ์กู้ไฟให้อัตโนมัติ ถ้าสิทธิ์เดือนนั้นพอทุกวัน
+// คืนจำนวนวันที่เพิ่งกู้ (0 = ไม่ได้กู้)
+function applyFreezes(u) {
+  const gap = [];
+  let d = -1;
+  for (; d >= -7; d--) { if (metGoal(u, d) || frozen(u, d)) break; gap.push(dateStr(d)); }
+  if (!gap.length || d < -7) return 0;   // ไม่มีวันที่พลาด หรือหายไปนานเกินกู้
+  const used = {};
+  u.freeze.forEach(function (x) { used[x.slice(0, 7)] = (used[x.slice(0, 7)] || 0) + 1; });
+  for (let i = 0; i < gap.length; i++) {
+    const m = gap[i].slice(0, 7);
+    used[m] = (used[m] || 0) + 1;
+    if (used[m] > CFG.FREEZE_PER_MONTH) return 0;   // สิทธิ์ไม่พอ → ไฟดับ ไม่เสียสิทธิ์ไปเปล่าๆ
+  }
+  u.freeze = u.freeze.concat(gap).sort();
+  return gap.length;
+}
+// อ่านผู้ใช้ + กู้ไฟ + อัปเดตสถิติสูงสุดของวันที่จบไปแล้ว (เรียกใน withLock)
+function loadUser(userId) {
+  const u = readUser(userId);
+  const froze = u.row ? applyFreezes(u) : 0;
+  const best = Math.max(u.best, streakFrom(u, -1));
+  const changed = froze > 0 || best !== u.best;
+  u.best = best;
+  return { u: u, froze: froze, changed: changed };
 }
 
 function changeCups(userId, delta) {
   return withLock(function () {
-    const today = dateStr(0), u = readUser(userId);
+    const today = dateStr(0), L = loadUser(userId), u = L.u;
     if (u.date !== today) { u.date = today; u.cups = 0; }
     const before = u.cups;
     u.cups = Math.min(CFG.MAX_PER_DAY, Math.max(0, u.cups + delta));
     const diff = u.cups - before;
     u.total = Math.max(0, u.total + diff);
     u.history[today] = u.cups;
-    const streak = streakOf(u.history);
-    u.best = Math.max(u.best, streak);
     writeUser(u);
     const campus = addDaily(today, diff, before === 0 && u.cups > 0 ? 1 : (before > 0 && u.cups === 0 ? -1 : 0));
-    return { u: u, before: before, diff: diff, streak: streak, campus: campus };
+    return { u: u, before: before, diff: diff, streak: streakOf(u), froze: L.froze, campus: campus };
   });
+}
+
+function setRemind(userId, on) {
+  withLock(function () {
+    const u = loadUser(userId).u;
+    u.remind = on ? 1 : 0;
+    writeUser(u);
+  });
+  return on
+    ? textMsg('🔔 เปิดเตือนแล้ว\nถ้าถึง ' + CFG.REMIND_HOUR + ':00 แล้ววันนี้ยังดื่มไม่ถึง ' + CFG.REMIND_BELOW + ' แก้ว บอทจะทักไปเตือน', [QR_DRINK(), QR_STATS()])
+    : textMsg('🔕 ปิดเตือนแล้ว\nอยากให้เตือนอีกเมื่อไหร่ พิมพ์ "เปิดเตือน" ได้เลย', [QR_DRINK(), QR_STATS()]);
 }
 
 function addDaily(date, dCups, dUsers) {
@@ -265,6 +338,30 @@ function resetDaily() {
   console.log('resetDaily: ' + reset.length + ' users');
 }
 
+/** รันอัตโนมัติราว 15:00 (ตั้ง trigger ให้ใน setup): เตือนคนที่เปิดเตือน กดภายใน 7 วัน และวันนี้ยังดื่มไม่ถึง 4 แก้ว
+ *  เป็น Push → นับโควตา 1 ข้อความ/คน · เช็กโควตาก่อน ถ้าไม่พอส่งเท่าที่เหลือ (เก็บไว้ REMIND_KEEP) */
+function remindDaily() {
+  const today = dateStr(0), active = dateStr(-CFG.REMIND_ACTIVE_DAYS), sh = sheet('users'), last = sh.getLastRow();
+  if (last < 2) return;
+  const rows = sh.getRange(2, 1, last - 1, USER_COLS.length).getValues();
+  let ids = [];
+  rows.forEach(function (v) {
+    const d = cellDate(v[1]), cups = d === today ? +v[2] || 0 : 0;
+    if (v[0] && remindOn(v[7]) && d >= active && cups < CFG.REMIND_BELOW) ids.push(String(v[0]));
+  });
+  if (!ids.length) return console.log('remindDaily: ไม่มีใครต้องเตือน');
+  const q = lineApi('get', '/v2/bot/message/quota');
+  if (q.type === 'limited') {
+    const left = q.value - lineApi('get', '/v2/bot/message/quota/consumption').totalUsage - CFG.REMIND_KEEP;
+    if (left < ids.length) console.warn('remindDaily: โควตาเหลือ ' + Math.max(0, left) + ' ส่งได้ไม่ครบ ' + ids.length + ' คน');
+    ids = ids.slice(0, Math.max(0, left));
+  }
+  for (let i = 0; i < ids.length; i += 500) {   // multicast ส่งได้ครั้งละ 500 คน
+    lineApi('post', '/v2/bot/message/multicast', { to: ids.slice(i, i + 500), messages: [remindMsg()] });
+  }
+  console.log('remindDaily: เตือน ' + ids.length + ' คน');
+}
+
 /* =====================================================================
    4) ข้อความตอบกลับ (Reply ทั้งหมด = ไม่เสียโควตา)
    ===================================================================== */
@@ -276,6 +373,7 @@ function textMsg(text, quick) {
 const qrPostback = (label, data, displayText) => ({ type: 'action', action: { type: 'postback', label: label, data: data, displayText: displayText } });
 const qrUri = (label, uri) => ({ type: 'action', action: { type: 'uri', label: label, uri: uri } });
 const QR_DRINK = () => qrPostback('💧 +1 อีกแก้ว', 'drink', 'ดื่มน้ำแล้ว 💧');
+const QR_BOTTLE = () => qrPostback('🍶 +1 ขวด (2 แก้ว)', 'bottle', 'ดื่มน้ำ 1 ขวด 🍶');
 const QR_MAP = () => qrUri('🗺️ หาจุดเติมน้ำ', CFG.LIFF_URL);
 const QR_STATS = () => qrPostback('📊 สถิติ', 'stats', 'ดูสถิติ');
 const QR_UNDO = () => qrPostback('↩️ ยกเลิก 1 แก้ว', 'undo', 'ยกเลิก 1 แก้ว');
@@ -288,6 +386,8 @@ function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 function drinkMsg(r, delta) {
   const n = r.u.cups, G = CFG.GOAL, lines = [];
+  if (r.froze) lines.push(freezeNote(r.u, r.froze), '');
+  if (delta > 1 && r.diff > 0) lines.push('🍶 บันทึก 1 ขวด = ' + r.diff + ' แก้ว');
   if (delta > 0 && r.diff === 0) {
     lines.push('วันนี้บันทึกครบ ' + CFG.MAX_PER_DAY + ' แก้วแล้ว 😅 พักก่อนนะ');
   } else if (delta < 0) {
@@ -302,23 +402,38 @@ function drinkMsg(r, delta) {
     if (G - n <= 2) lines.push('อีกแค่ ' + (G - n) + ' แก้วก็ครบแล้ว');
   }
   lines.push(bar(n));
-  const quick = [QR_DRINK(), QR_MAP(), QR_STATS()];
+  const quick = [QR_DRINK(), QR_BOTTLE(), QR_MAP(), QR_STATS()];
   if (n > 0) quick.push(QR_UNDO());
   return textMsg(lines.join('\n'), quick);
 }
+function freezeNote(u, froze) {
+  return '🛟 ' + (froze > 1 ? 'ช่วงที่ผ่านมาพลาดไป ' + froze + ' วัน' : 'เมื่อวานดื่มไม่ครบ') +
+    ' ใช้สิทธิ์กู้ไฟให้แล้ว ไฟยังไม่ดับ! (เหลือ ' + freezeLeft(u) + '/' + CFG.FREEZE_PER_MONTH + ' ครั้งเดือนนี้)';
+}
 
 function statsMsg(userId) {
-  const u = readUser(userId), G = CFG.GOAL, today = dateStr(0);
-  const todayCups = u.date === today ? u.cups : 0;
-  const lines = [
+  const L = withLock(function () {
+    const L = loadUser(userId);
+    if (L.changed) writeUser(L.u);
+    return L;
+  });
+  const u = L.u, G = CFG.GOAL, today = dateStr(0);
+  const todayCups = u.date === today ? u.cups : 0, on = remindOn(u.remind);
+  const lines = [];
+  if (L.froze) lines.push(freezeNote(u, L.froze), '');
+  lines.push(
     '📊 สถิติของฉัน',
     'วันนี้: ' + todayCups + '/' + G + ' แก้ว',
     bar(todayCups),
     '',
-    '🔥 ต่อเนื่องตอนนี้: ' + streakOf(u.history) + ' วัน (สูงสุด ' + u.best + ' วัน)',
+    '🔥 ไฟต่อเนื่อง: ' + streakOf(u) + ' วัน (สถิติสูงสุด ' + bestOf(u) + ' วัน)',
+    '🛟 กู้ไฟเหลือ: ' + freezeLeft(u) + '/' + CFG.FREEZE_PER_MONTH + ' ครั้งเดือนนี้',
     '💧 รวมทั้งหมด: ' + fmtN(u.total) + ' แก้ว',
-  ];
-  return textMsg(lines.join('\n'), [QR_DRINK(), QR_MAP()]);
+    '',
+    (on ? '🔔' : '🔕') + ' เตือนดื่มน้ำ ' + CFG.REMIND_HOUR + ':00: ' + (on ? 'เปิด' : 'ปิด')
+  );
+  const toggle = on ? qrPostback('🔕 ปิดเตือน', 'remind-off', 'ปิดเตือน') : qrPostback('🔔 เปิดเตือน', 'remind-on', 'เปิดเตือน');
+  return textMsg(lines.join('\n'), [QR_DRINK(), QR_BOTTLE(), QR_MAP(), toggle]);
 }
 
 function infoMsg() {
@@ -327,14 +442,20 @@ function infoMsg() {
     '',
     'วิธีใช้',
     '• ดื่มน้ำ 1 แก้ว → กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง',
+    '• ดื่มเป็นขวด → กด "(1 ขวด = 2 แก้ว)" ใต้ปุ่ม',
     '• เมนูจะแสดงความคืบหน้าของคุณ และเริ่มนับใหม่ทุกเที่ยงคืน',
+    '• ดื่มครบ ' + CFG.GOAL + ' แก้วติดกันทุกวัน = 🔥 ไฟต่อเนื่อง · พลาดได้เดือนละ ' + CFG.FREEZE_PER_MONTH + ' วัน บอทกู้ไฟให้อัตโนมัติ',
+    '• ' + CFG.REMIND_HOUR + ':00 ถ้ายังดื่มไม่ถึง ' + CFG.REMIND_BELOW + ' แก้ว บอทจะทักไปเตือน (พิมพ์ "ปิดเตือน" เพื่อปิด)',
     '• กด "แผนที่" เพื่อหาจุดเติมน้ำใกล้ตัว พกขวดมาเติมได้ฟรี',
     '• พิมพ์ "สถิติ" ดูสถิติ · "ยกเลิก" ลบ 1 แก้ว',
   ].join('\n'));
 }
 
 function mapMsg() { return textMsg('🗺️ เปิดแผนที่จุดเติมน้ำ ม.มหิดล ศาลายา\n' + CFG.LIFF_URL, [QR_DRINK(), QR_STATS()]); }
-function helpMsg() { return textMsg('พิมพ์ได้: ดื่มน้ำ · ยกเลิก · สถิติ · แผนที่ · ข้อมูล · ลบข้อมูล\nหรือกดปุ่มที่เมนูด้านล่างได้เลย 👇', [QR_DRINK(), QR_MAP(), QR_STATS()]); }
+function helpMsg() { return textMsg('พิมพ์ได้: ดื่มน้ำ · ขวด · ยกเลิก · สถิติ · แผนที่ · ข้อมูล · เปิดเตือน · ปิดเตือน · ลบข้อมูล\nหรือกดปุ่มที่เมนูด้านล่างได้เลย 👇', [QR_DRINK(), QR_BOTTLE(), QR_MAP(), QR_STATS()]); }
+function remindMsg() {
+  return textMsg('💧 ' + CFG.REMIND_HOUR + ':00 แล้ว วันนี้ยังดื่มน้ำไม่ถึง ' + CFG.REMIND_BELOW + ' แก้วเลยนะ\nลุกไปเติมน้ำสักแก้ว แล้วกด "ดื่มแล้ว +1" ได้เลย\n\n(ไม่อยากให้เตือน พิมพ์ "ปิดเตือน")', [QR_DRINK(), QR_BOTTLE(), QR_MAP()]);
+}
 function welcomeMsg() {
   return textMsg('สวัสดี! 💧 ยินดีต้อนรับสู่ MU Hydrate\nดื่มน้ำ 1 แก้ว กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง แล้วมาดื่มให้ครบ ' + CFG.GOAL + ' แก้วด้วยกันนะ\n\nกด "แผนที่" เพื่อหาจุดเติมน้ำฟรีใกล้ตัว', [QR_DRINK(), QR_MAP()]);
 }
@@ -359,7 +480,8 @@ function setup() {
       areas: [
         { bounds: { x: 0, y: 0, width: third, height: H }, action: { type: 'postback', data: 'info', displayText: 'ข้อมูล' } },
         { bounds: { x: third, y: 0, width: W - 2 * third, height: H }, action: { type: 'uri', uri: CFG.LIFF_URL } },
-        { bounds: { x: W - third, y: 0, width: third, height: H }, action: { type: 'postback', data: 'drink', displayText: 'ดื่มน้ำแล้ว 💧' } },
+        { bounds: { x: W - third, y: 0, width: third, height: CFG.BOTTLE_Y }, action: { type: 'postback', data: 'drink', displayText: 'ดื่มน้ำแล้ว 💧' } },
+        { bounds: { x: W - third, y: CFG.BOTTLE_Y, width: third, height: H - CFG.BOTTLE_Y }, action: { type: 'postback', data: 'bottle', displayText: 'ดื่มน้ำ 1 ขวด 🍶' } },
       ],
     };
     const id = lineApi('post', '/v2/bot/richmenu', menu).richMenuId;
@@ -371,8 +493,10 @@ function setup() {
   lineApi('post', '/v2/bot/user/all/richmenu/' + ids[0]);   // เมนูเริ่มต้นของทุกคน = 0/8
 
   // รีเซ็ตทุกวันช่วง 00:00–01:00 (Apps Script เลือกเวลาในชั่วโมงนั้นเอง)
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'resetDaily') ScriptApp.deleteTrigger(t); });
+  // เตือนดื่มน้ำทุกวันราว 15:00 (±15 นาที)
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (/^(resetDaily|remindDaily)$/.test(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('resetDaily').timeBased().atHour(0).everyDays(1).inTimezone(CFG.TZ).create();
+  ScriptApp.newTrigger('remindDaily').timeBased().atHour(CFG.REMIND_HOUR).nearMinute(0).everyDays(1).inTimezone(CFG.TZ).create();
 
   // เมนูรายคนเดิมชี้ไปที่เมนูชุดเก่าที่ลบแล้ว → ล้างค่า menu ให้ทุกคนเริ่มที่เมนูเริ่มต้น
   const sh = sheet('users'), last = sh.getLastRow();
@@ -385,11 +509,8 @@ function ensureSheets() {
   // รหัสผู้ใช้เก็บเป็นข้อความ · วันที่เก็บเป็นตัวเลข 20261225 (ดู cellDate)
   [['users', USER_COLS, 'A:A', 'B:B'], ['daily', ['date', 'cups', 'users'], null, 'A:A']].forEach(function (s) {
     let sh = ss.getSheetByName(s[0]);
-    if (!sh) {
-      sh = ss.insertSheet(s[0]);
-      sh.getRange(1, 1, 1, s[1].length).setValues([s[1]]);
-      sh.setFrozenRows(1);
-    }
+    if (!sh) { sh = ss.insertSheet(s[0]); sh.setFrozenRows(1); }
+    sh.getRange(1, 1, 1, s[1].length).setValues([s[1]]);   // หัวตาราง (เติมช่องใหม่ให้ชีตเก่าด้วย)
     if (s[2]) sh.getRange(s[2]).setNumberFormat('@');
     sh.getRange(s[3]).setNumberFormat('0');
   });
