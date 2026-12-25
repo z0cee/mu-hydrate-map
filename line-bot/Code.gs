@@ -144,7 +144,9 @@ function sheet(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByNa
 
 // วันที่ในชีต: เขียนเป็นตัวเลข 20261225 (ชีตแปลงเป็นวันที่เองไม่ได้)
 // ตอนอ่านรับได้ทุกแบบ: ตัวเลข, ข้อความ "2026-12-25" หรือ Date ที่ชีตแปลงไปแล้ว → "2026-12-25"
+// ถ้าช่องยังติดรูปแบบ "วันที่" อยู่ ตัวเลข 20261225 จะถูกอ่านเป็นปี ~57000 → แปลงกลับเป็นตัวเลขเดิม
 function cellDate(v) {
+  if (v instanceof Date && v.getFullYear() > 9999) v = Math.round((v.getTime() - Date.UTC(1899, 11, 30)) / 86400000);
   if (v instanceof Date) return Utilities.formatDate(v, CFG.TZ, 'yyyy-MM-dd');
   const s = String(v).trim();
   return /^\d{8}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : s;
@@ -207,12 +209,6 @@ function addDaily(date, dCups, dUsers) {
   const out = { cups: Math.max(0, (+v[0] || 0) + dCups), users: Math.max(0, (+v[1] || 0) + dUsers) };
   if (dCups || dUsers) sh.getRange(row, 2, 1, 2).setValues([[out.cups, out.users]]);
   return out;
-}
-function campusToday() {
-  const sh = sheet('daily'), row = findRow(sh, dateStr(0), cellDate);
-  if (!row) return { cups: 0, users: 0 };
-  const v = sh.getRange(row, 2, 1, 2).getValues()[0];
-  return { cups: +v[0] || 0, users: +v[1] || 0 };
 }
 
 function onChange(token, userId, delta) {
@@ -306,7 +302,6 @@ function drinkMsg(r, delta) {
     if (G - n <= 2) lines.push('อีกแค่ ' + (G - n) + ' แก้วก็ครบแล้ว');
   }
   lines.push(bar(n));
-  if (r.campus.cups > 0) lines.push('\nวันนี้ชาวมหิดลดื่มน้ำไปแล้ว ' + fmtN(r.campus.cups) + ' แก้ว 🌏');
   const quick = [QR_DRINK(), QR_MAP(), QR_STATS()];
   if (n > 0) quick.push(QR_UNDO());
   return textMsg(lines.join('\n'), quick);
@@ -315,7 +310,6 @@ function drinkMsg(r, delta) {
 function statsMsg(userId) {
   const u = readUser(userId), G = CFG.GOAL, today = dateStr(0);
   const todayCups = u.date === today ? u.cups : 0;
-  const campus = campusToday();
   const lines = [
     '📊 สถิติของฉัน',
     'วันนี้: ' + todayCups + '/' + G + ' แก้ว',
@@ -323,8 +317,6 @@ function statsMsg(userId) {
     '',
     '🔥 ต่อเนื่องตอนนี้: ' + streakOf(u.history) + ' วัน (สูงสุด ' + u.best + ' วัน)',
     '💧 รวมทั้งหมด: ' + fmtN(u.total) + ' แก้ว',
-    '',
-    '🌏 วันนี้ทั้งมหาลัย: ' + fmtN(campus.cups) + ' แก้ว จาก ' + fmtN(campus.users) + ' คน',
   ];
   return textMsg(lines.join('\n'), [QR_DRINK(), QR_MAP()]);
 }
