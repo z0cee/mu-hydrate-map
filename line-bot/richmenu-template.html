@@ -1,6 +1,6 @@
 <!-- เทมเพลตรูป Rich Menu: เปิดไฟล์นี้ในเบราว์เซอร์แล้วต่อท้าย ?l=0 ถึง ?l=8 เพื่อดูแต่ละระดับ
      ขนาดรูปจริง 2500x843 px · บันทึกเป็น richmenu/0.jpg … 8.jpg (ไม่เกิน 1 MB) แล้วรัน setup ใน Apps Script ใหม่
-     แตะการ์ด (เหนือ y=BOTTLE_Y) = +1 แก้ว · ป้าย "1 ขวด" ด้านล่าง = +2 แก้ว (ดู BOTTLE_Y ใน Code.gs) -->
+     ปุ่มดื่ม: ครึ่งบนของการ์ด (ถึง y=BOTTLE_Y) = +1 แก้ว · ป้าย "1 ขวด" ด้านล่าง = +2 แก้ว (ดู BOTTLE_Y ใน Code.gs) -->
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -19,11 +19,13 @@ html,body{margin:0;width:2500px;height:843px;overflow:hidden;font-family:'IBM Pl
 .num small{font-size:96px;color:#7aa4c6;font-weight:600}
 .lbl{font-size:52px;font-weight:600;color:#4f6f88;margin-top:4px}
 .ml{font-size:38px;font-weight:500;color:#7a93a8;margin-top:2px}
-.bottle{margin-top:44px;font-size:34px;font-weight:600;color:#0b5fb0;background:#e6f5fc;border:3px solid #9fd3ee;padding:4px 30px 8px;border-radius:999px}
+.btn{margin-top:26px;background:linear-gradient(120deg,#25a8e0,#0b5fb0);color:#fff;font-size:50px;font-weight:700;padding:12px 50px 18px;border-radius:999px}
+.bottle{margin-top:16px;font-size:34px;font-weight:600;color:#0b5fb0;background:#e6f5fc;border:3px solid #9fd3ee;padding:4px 30px 8px;border-radius:999px}
 body.done .card{background:#effbf3}
 body.done .bottle{color:#1f9d5c;background:#dcf5e6;border-color:#9fdcb8}
 body.done .p3{color:#1f9d5c}
-body.done </style></head><body>
+body.done .btn{background:linear-gradient(120deg,#37b26c,#13b5a5)}
+</style></head><body>
 <div class="bg"></div>
 <div class="div" style="left:831px"></div>
 
@@ -39,7 +41,7 @@ body.done </style></head><body>
 <div class="card"></div>
 <div class="p p3">
   <div class="row">
-    <svg id="glass" width="310" height="431" viewBox="0 0 46 64">
+    <svg id="glass" width="270" height="376" viewBox="0 0 46 64">
       <defs><clipPath id="cl"><path d="M5 4h36l-4.5 54a4 4 0 0 1-4 3.6h-19a4 4 0 0 1-4-3.6z"/></clipPath>
         <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc8f0"/><stop offset="1" stop-color="#0b5fb0"/></linearGradient></defs>
       <path d="M5 4h36l-4.5 54a4 4 0 0 1-4 3.6h-19a4 4 0 0 1-4-3.6z" fill="#e6f5fc"/>
@@ -48,6 +50,7 @@ body.done </style></head><body>
     </svg>
     <div style="text-align:left"><div class="num"><span id="n">0</span><small>/8</small></div><div class="lbl" id="lbl">แก้ววันนี้</div><div class="ml">แก้วละ 250 ml</div></div>
   </div>
+  <div class="btn" id="btn">ดื่มแล้ว +1</div>
   <div class="bottle">(1 ขวด 500 ml = 2 แก้ว)</div>
 </div>
 <script>
@@ -55,6 +58,6 @@ const L = +new URLSearchParams(location.search).get('l') || 0, G = 8;
 document.getElementById('n').textContent = L;
 const lvlY = 61.6 - (57.6 * Math.min(L, G) / G);   // ระดับน้ำ (y) จากก้นแก้วขึ้นไป
 document.getElementById('water').setAttribute('d', L ? `M0 ${lvlY} q5.75 -2.4 11.5 0 t11.5 0 t11.5 0 t11.5 0 V70 H0z` : '');
-if (L >= G) { document.body.classList.add('done'); document.getElementById('lbl').textContent = 'ครบเป้าแล้ว!'; }
+if (L >= G) { document.body.classList.add('done'); document.getElementById('lbl').textContent = 'ครบเป้าแล้ว!'; document.getElementById('btn').textContent = 'ดื่มต่อ +1'; }
 </script>
 </body></html>

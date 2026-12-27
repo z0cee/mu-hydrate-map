@@ -2,10 +2,11 @@
  * =====================================================================
  *  MU Hydrate Bot — LINE OA นับแก้วน้ำ (Google Apps Script + Google Sheets)
  * =====================================================================
- *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [แก้ว 3/8 / (1 ขวด 500 ml = 2 แก้ว)]
- *  - แตะแก้ว → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
+ *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [ดื่มแล้ว +1]
+ *  - กด "ดื่มแล้ว" → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
  *    และเปลี่ยน Rich Menu ของคนนั้นเป็นรูป 3/8 (เตรียมไว้ 9 รูป 0–8)
- *  - กดป้าย "(1 ขวด 500 ml = 2 แก้ว)" ใต้ปุ่ม → บวก 2 แก้ว (1 แก้ว = 250 ml · 8 แก้ว = 2 ลิตร)
+ *  - ป้าย "(1 ขวด 500 ml = 2 แก้ว)" ในรูปเมนูไว้บอกเฉยๆ (กดไม่ได้) · ดื่มเป็นขวดกดปุ่มลัด 🍶 +1 ขวด หรือพิมพ์ "ขวด"
+ *    (1 แก้ว = 250 ml · 8 แก้ว = 2 ลิตร)
  *  - ทุกเที่ยงคืน Rich Menu ทุกคนกลับเป็น 0/8
  *  - ไฟต่อเนื่อง 🔥 = ดื่มครบ 8 แก้วติดกันทุกวัน · พลาดได้เดือนละ 3 วัน บอทกู้ไฟให้อัตโนมัติ
  *
@@ -39,7 +40,6 @@ const CFG = {
   LIFF_URL: 'https://liff.line.me/2013157863-DrttPXlR',
   IMAGE_BASE: 'https://z0cee.github.io/mu-hydrate-map/line-bot/richmenu/',   // รูป 0.jpg … 8.jpg
   HISTORY_DAYS: 60,
-  BOTTLE_Y: 600,                // Rich Menu ช่องขวา: แตะเหนือเส้นนี้ (แก้ว/ตัวเลข) = +1 แก้ว · ใต้เส้น (ป้าย "1 ขวด") = +2 แก้ว
   FREEZE_PER_MONTH: 3,          // กู้ไฟได้กี่วันต่อเดือน
   REMIND_HOUR: 15,              // เตือนตอนบ่าย 3
   REMIND_BELOW: 4,              // เตือนเฉพาะคนที่ยังดื่มไม่ถึงเท่านี้
@@ -418,8 +418,8 @@ function infoMsg() {
     '💧 MU Hydrate — Keep Your Day Fresh',
     '',
     'วิธีใช้',
-    '• ดื่มน้ำ 1 แก้ว (250 ml) → แตะรูปแก้วที่เมนูด้านล่าง',
-    '• ดื่มเป็นขวด → กด "(1 ขวด 500 ml = 2 แก้ว)" ใต้ปุ่ม',
+    '• ดื่มน้ำ 1 แก้ว (250 ml) → กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง',
+    '• ดื่มเป็นขวด (500 ml = 2 แก้ว) → กดปุ่มลัด "🍶 +1 ขวด" ใต้ข้อความ หรือพิมพ์ "ขวด"',
     '• เป้าหมายวันละ ' + CFG.GOAL + ' แก้ว = ' + (CFG.GOAL * 250 / 1000) + ' ลิตร',
     '• เมนูจะแสดงความคืบหน้าของคุณ และเริ่มนับใหม่ทุกเที่ยงคืน',
     '• ดื่มครบ ' + CFG.GOAL + ' แก้วติดกันทุกวัน = 🔥 ไฟต่อเนื่อง · พลาดได้เดือนละ ' + CFG.FREEZE_PER_MONTH + ' วัน บอทกู้ไฟให้อัตโนมัติ',
@@ -432,10 +432,10 @@ function infoMsg() {
 function mapMsg() { return textMsg('🗺️ เปิดแผนที่จุดเติมน้ำ ม.มหิดล ศาลายา\n' + CFG.LIFF_URL, [QR_DRINK(), QR_STATS()]); }
 function helpMsg() { return textMsg('พิมพ์ได้: ดื่มน้ำ · ขวด · ยกเลิก · สถิติ · แผนที่ · ข้อมูล · ลบข้อมูล\nหรือกดปุ่มที่เมนูด้านล่างได้เลย 👇', [QR_DRINK(), QR_BOTTLE(), QR_MAP(), QR_STATS()]); }
 function remindMsg() {
-  return textMsg('💧 ' + CFG.REMIND_HOUR + ':00 แล้ว วันนี้ยังดื่มน้ำไม่ถึง ' + CFG.REMIND_BELOW + ' แก้วเลยนะ\nลุกไปเติมน้ำสักแก้ว แล้วแตะรูปแก้วที่เมนูได้เลย', [QR_DRINK(), QR_BOTTLE(), QR_MAP()]);
+  return textMsg('💧 ' + CFG.REMIND_HOUR + ':00 แล้ว วันนี้ยังดื่มน้ำไม่ถึง ' + CFG.REMIND_BELOW + ' แก้วเลยนะ\nลุกไปเติมน้ำสักแก้ว แล้วกด "ดื่มแล้ว +1" ได้เลย', [QR_DRINK(), QR_BOTTLE(), QR_MAP()]);
 }
 function welcomeMsg() {
-  return textMsg('สวัสดี! 💧 ยินดีต้อนรับสู่ MU Hydrate\nดื่มน้ำ 1 แก้ว แตะรูปแก้วที่เมนูด้านล่าง แล้วมาดื่มให้ครบ ' + CFG.GOAL + ' แก้วด้วยกันนะ\n\nกด "แผนที่" เพื่อหาจุดเติมน้ำฟรีใกล้ตัว', [QR_DRINK(), QR_MAP()]);
+  return textMsg('สวัสดี! 💧 ยินดีต้อนรับสู่ MU Hydrate\nดื่มน้ำ 1 แก้ว กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง แล้วมาดื่มให้ครบ ' + CFG.GOAL + ' แก้วด้วยกันนะ\n\nกด "แผนที่" เพื่อหาจุดเติมน้ำฟรีใกล้ตัว', [QR_DRINK(), QR_MAP()]);
 }
 
 /* =====================================================================
@@ -458,8 +458,7 @@ function setup() {
       areas: [
         { bounds: { x: 0, y: 0, width: third, height: H }, action: { type: 'postback', data: 'info', displayText: 'ข้อมูล' } },
         { bounds: { x: third, y: 0, width: W - 2 * third, height: H }, action: { type: 'uri', uri: CFG.LIFF_URL } },
-        { bounds: { x: W - third, y: 0, width: third, height: CFG.BOTTLE_Y }, action: { type: 'postback', data: 'drink', displayText: 'ดื่มน้ำแล้ว 💧' } },
-        { bounds: { x: W - third, y: CFG.BOTTLE_Y, width: third, height: H - CFG.BOTTLE_Y }, action: { type: 'postback', data: 'bottle', displayText: 'ดื่มน้ำ 1 ขวด 🍶' } },
+        { bounds: { x: W - third, y: 0, width: third, height: H }, action: { type: 'postback', data: 'drink', displayText: 'ดื่มน้ำแล้ว 💧' } },
       ],
     };
     const id = lineApi('post', '/v2/bot/richmenu', menu).richMenuId;
