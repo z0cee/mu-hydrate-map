@@ -13,13 +13,13 @@
   body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 
   header { padding: calc(10px + env(safe-area-inset-top)) 16px 6px; text-align: center; }
-  .brand { font-size: 13px; font-weight: 600; color: var(--sky); letter-spacing: .3px; }
-  h1 { margin: 2px 0 0; font-size: 18px; font-weight: 700; color: var(--blue); line-height: 1.3; }
+  h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--blue); line-height: 1.3; }
 
-  .stage { flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y; }
+  .stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
   .track { display: flex; height: 100%; transition: transform .35s ease; }
   .slide { flex: 0 0 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 8px 14px; }
-  .slide img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 6px 22px rgba(11, 95, 176, .18); background: #fff; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+  .slide img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 6px 22px rgba(11, 95, 176, .18); background: #fff; user-select: none; -webkit-user-drag: none; transform-origin: center; will-change: transform; }
+  .slide img.anim { transition: transform .25s ease; }
 
   nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); }
   nav button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--blue); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; box-shadow: 0 3px 10px rgba(11, 95, 176, .3); }
@@ -27,32 +27,21 @@
   .dots { display: flex; gap: 8px; }
   .dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; background: #b9d3ea; box-shadow: none; }
   .dots button[aria-current="true"] { width: 26px; border-radius: 6px; background: var(--blue); }
-  .hint { text-align: center; font-size: 12px; color: #6b8aa5; margin-top: -4px; }
 
-  /* ดูภาพเต็ม (แตะภาพเพื่อซูม) */
-  .zoom { position: fixed; inset: 0; background: rgba(10, 30, 50, .92); display: none; overflow: auto; z-index: 10; }
-  .zoom.open { display: block; }
-  .zoom img { display: block; width: 200%; max-width: 1076px; margin: 0 auto; }
-  @media (min-width: 600px) { .zoom img { width: 100%; } }
-  .zoom .close { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; color: var(--blue); font-size: 22px; cursor: pointer; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">💧 MU Hydrate · ความรู้เรื่องน้ำ</div>
   <h1 id="title"></h1>
 </header>
 
 <main class="stage" id="stage"><div class="track" id="track"></div></main>
-<div class="hint">ปัดซ้าย-ขวาเพื่อเปลี่ยนหน้า · แตะภาพเพื่อซูม</div>
 
 <nav>
   <button id="prev" aria-label="หน้าก่อน">‹</button>
   <div class="dots" id="dots"></div>
   <button id="next" aria-label="หน้าถัดไป">›</button>
 </nav>
-
-<div class="zoom" id="zoom"><button class="close" id="close" aria-label="ปิด">✕</button><img id="zoomImg" alt=""></div>
 
 <script>
 // เรียงตามความสำคัญ: ดื่มเท่าไหร่ → ทำไมต้องดื่ม → ขาดน้ำ → ดื่มมากเกิน
@@ -69,13 +58,14 @@ let cur = 0;
 PAGES.forEach((p, i) => {
   const s = document.createElement('div'); s.className = 'slide';
   const img = new Image(); img.src = p.src; img.alt = p.title; img.decoding = 'async';
-  img.addEventListener('click', () => openZoom(i));
   s.appendChild(img); track.appendChild(s);
   const d = document.createElement('button'); d.setAttribute('aria-label', 'หน้า ' + (i + 1));
   d.addEventListener('click', () => go(i)); dots.appendChild(d);
 });
 
 function go(i) {
+  resetZoom(false);
+  track.style.transition = '';
   cur = Math.max(0, Math.min(PAGES.length - 1, i));
   track.style.transform = `translateX(${-cur * 100}%)`;
   $('title').textContent = PAGES[cur].title;
@@ -87,25 +77,68 @@ function go(i) {
 $('prev').onclick = () => go(cur - 1);
 $('next').onclick = () => go(cur + 1);
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') return closeZoom();
   if (e.key === 'ArrowLeft') go(cur - 1);
   if (e.key === 'ArrowRight') go(cur + 1);
 });
 
-// ปัดเปลี่ยนหน้า
-let x0 = null, y0 = 0;
-const stage = $('stage');
-stage.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+// ---- 2 นิ้วถ่าง/หุบ = ซูม · ซูมอยู่ลากนิ้วเดียว = เลื่อนดู · แตะ 2 ครั้ง = ซูม/กลับขนาดเดิม · ไม่ได้ซูมปัด = เปลี่ยนหน้า ----
+const stage = $('stage'), MAX = 4;
+let z = { s: 1, x: 0, y: 0 }, g = null, lastTap = 0;
+const img = () => track.children[cur].querySelector('img');
+const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+function center() { const r = stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function clampPan() {
+  const el = img(), mx = Math.max(0, (el.clientWidth * z.s - stage.clientWidth) / 2), my = Math.max(0, (el.clientHeight * z.s - stage.clientHeight) / 2);
+  z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
+}
+function apply(anim) { const el = img(); el.classList.toggle('anim', !!anim); el.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.s})`; }
+function resetZoom(anim) { z = { s: 1, x: 0, y: 0 }; if (track.children[cur]) apply(anim); }
+// ซูมรอบจุด (px, py) บนจอ ให้จุดใต้นิ้วอยู่ที่เดิม
+function zoomAt(s, px, py, from) {
+  const c = center(), ux = (px - c.x - from.x) / from.s, uy = (py - c.y - from.y) / from.s;
+  z.s = Math.max(1, Math.min(MAX, s)); z.x = px - c.x - ux * z.s; z.y = py - c.y - uy * z.s; clampPan();
+}
+stage.addEventListener('touchstart', (e) => {
+  const t = e.touches;
+  if (t.length === 2) g = { type: 'pinch', d: dist(t), m: mid(t), from: { ...z } };
+  else if (t.length === 1 && !g) g = { type: 'one', x: t[0].clientX, y: t[0].clientY, from: { ...z }, moved: false };
+}, { passive: true });
+stage.addEventListener('touchmove', (e) => {
+  if (!g) return;
+  e.preventDefault();
+  const t = e.touches;
+  if (g.type === 'pinch' && t.length === 2) {
+    const m = mid(t);
+    zoomAt(g.from.s * dist(t) / g.d, g.m.x, g.m.y, g.from);
+    z.x += m.x - g.m.x; z.y += m.y - g.m.y; clampPan(); apply();
+  } else if (g.type === 'one') {
+    const dx = t[0].clientX - g.x, dy = t[0].clientY - g.y;
+    if (Math.abs(dx) + Math.abs(dy) > 8) g.moved = true;
+    if (z.s > 1) { z.x = g.from.x + dx; z.y = g.from.y + dy; clampPan(); apply(); }
+    else { track.style.transition = 'none'; track.style.transform = `translateX(calc(${-cur * 100}% + ${dx}px))`; }   // ลากตามนิ้วตอนปัด
+  }
+}, { passive: false });
 stage.addEventListener('touchend', (e) => {
-  if (x0 === null) return;
-  const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
-  x0 = null;
+  if (!g) return;
+  if (e.touches.length) {   // ยกนิ้วออก 1 จาก 2 → ลากต่อด้วยนิ้วที่เหลือ
+    if (g.type === 'pinch' && e.touches.length === 1) g = { type: 'one', x: e.touches[0].clientX, y: e.touches[0].clientY, from: { ...z }, moved: true };
+    return;
+  }
+  const ct = e.changedTouches[0];
+  if (g.type === 'pinch') { if (z.s < 1.05) resetZoom(true); }
+  else if (!g.moved) {   // แตะ 2 ครั้งติดกัน = ซูม 2.5 เท่าตรงที่แตะ / กลับขนาดเดิม
+    const now = Date.now();
+    if (now - lastTap < 300) { if (z.s > 1) resetZoom(true); else { zoomAt(2.5, ct.clientX, ct.clientY, { s: 1, x: 0, y: 0 }); apply(true); } lastTap = 0; }
+    else lastTap = now;
+  } else if (z.s === 1) {
+    const dx = ct.clientX - g.x, dy = ct.clientY - g.y;
+    go(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) ? cur + (dx < 0 ? 1 : -1) : cur);
+  }
+  g = null;
 });
-
-function openZoom(i) { $('zoomImg').src = PAGES[i].src; $('zoomImg').alt = PAGES[i].title; $('zoom').classList.add('open'); $('zoom').scrollTo(0, 0); }
-function closeZoom() { $('zoom').classList.remove('open'); }
-$('close').onclick = closeZoom;
+stage.addEventListener('touchcancel', () => { g = null; go(cur); });
+addEventListener('resize', () => resetZoom(false));
 
 go((parseInt(location.hash.slice(1), 10) || 1) - 1);
 </script>
