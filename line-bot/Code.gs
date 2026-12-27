@@ -2,7 +2,7 @@
  * =====================================================================
  *  MU Hydrate Bot — LINE OA นับแก้วน้ำ (Google Apps Script + Google Sheets)
  * =====================================================================
- *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [ดื่มแล้ว +1]
+ *  Rich Menu 3 ช่อง: [ความรู้ (เว็บ /info/) / วิธีใช้·สถิติ] [แผนที่ (LIFF)] [ดื่มแล้ว +1]
  *  - กด "ดื่มแล้ว" → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
  *    และเปลี่ยน Rich Menu ของคนนั้นเป็นรูป 3/8 (เตรียมไว้ 9 รูป 0–8)
  *  - ป้าย "(1 ขวด 500 ml = 2 แก้ว)" ในรูปเมนูไว้บอกเฉยๆ (กดไม่ได้) · ดื่มเป็นขวดกดปุ่มลัด 🍶 +1 ขวด หรือพิมพ์ "ขวด"
@@ -40,6 +40,8 @@ const CFG = {
   LIFF_URL: 'https://liff.line.me/2013157863-DrttPXlR',
   IMAGE_BASE: 'https://z0cee.github.io/mu-hydrate-map/line-bot/richmenu/',   // รูป 0.jpg … 8.jpg
   HISTORY_DAYS: 60,
+  INFO_URL: 'https://z0cee.github.io/mu-hydrate-map/info/',   // เว็บอินโฟกราฟิกความรู้เรื่องน้ำ
+  INFO_SPLIT_Y: 421,            // Rich Menu ช่องซ้าย: เหนือเส้นนี้ = ความรู้ (เปิดเว็บ) · ใต้เส้น = วิธีใช้ · สถิติ
   FREEZE_PER_MONTH: 3,          // กู้ไฟได้กี่วันต่อเดือน
   REMIND_HOUR: 15,              // เตือนตอนบ่าย 3
   REMIND_BELOW: 4,              // เตือนเฉพาะคนที่ยังดื่มไม่ถึงเท่านี้
@@ -356,6 +358,7 @@ const QR_DRINK = () => qrPostback('💧 +1 อีกแก้ว', 'drink', 'ด
 const QR_BOTTLE = () => qrPostback('🍶 +1 ขวด (2 แก้ว)', 'bottle', 'ดื่มน้ำ 1 ขวด 🍶');
 const QR_MAP = () => qrUri('🗺️ หาจุดเติมน้ำ', CFG.LIFF_URL);
 const QR_STATS = () => qrPostback('📊 สถิติ', 'stats', 'ดูสถิติ');
+const QR_INFO_WEB = () => qrUri('📖 ความรู้เรื่องน้ำ', CFG.INFO_URL);
 const QR_UNDO = () => qrPostback('↩️ ยกเลิก 1 แก้ว', 'undo', 'ยกเลิก 1 แก้ว');
 
 function bar(n) {
@@ -425,8 +428,9 @@ function infoMsg() {
     '• ดื่มครบ ' + CFG.GOAL + ' แก้วติดกันทุกวัน = 🔥 ไฟต่อเนื่อง · พลาดได้เดือนละ ' + CFG.FREEZE_PER_MONTH + ' วัน บอทกู้ไฟให้อัตโนมัติ',
     '• ' + CFG.REMIND_HOUR + ':00 ถ้ายังดื่มไม่ถึง ' + CFG.REMIND_BELOW + ' แก้ว บอทจะทักไปเตือน',
     '• กด "แผนที่" เพื่อหาจุดเติมน้ำใกล้ตัว พกขวดมาเติมได้ฟรี',
+    '• กด "ความรู้" อ่านอินโฟกราฟิก ดื่มน้ำยังไงให้พอดี',
     '• พิมพ์ "สถิติ" ดูสถิติ · "ยกเลิก" ลบ 1 แก้ว',
-  ].join('\n'));
+  ].join('\n'), [QR_STATS(), QR_INFO_WEB(), QR_DRINK()]);
 }
 
 function mapMsg() { return textMsg('🗺️ เปิดแผนที่จุดเติมน้ำ ม.มหิดล ศาลายา\n' + CFG.LIFF_URL, [QR_DRINK(), QR_STATS()]); }
@@ -456,7 +460,8 @@ function setup() {
       name: 'mu-hydrate-' + i,
       chatBarText: i >= CFG.GOAL ? '💧 ครบ ' + CFG.GOAL + ' แก้ว!' : '💧 วันนี้ ' + i + '/' + CFG.GOAL,
       areas: [
-        { bounds: { x: 0, y: 0, width: third, height: H }, action: { type: 'postback', data: 'info', displayText: 'ข้อมูล' } },
+        { bounds: { x: 0, y: 0, width: third, height: CFG.INFO_SPLIT_Y }, action: { type: 'uri', uri: CFG.INFO_URL } },
+        { bounds: { x: 0, y: CFG.INFO_SPLIT_Y, width: third, height: H - CFG.INFO_SPLIT_Y }, action: { type: 'postback', data: 'info', displayText: 'วิธีใช้' } },
         { bounds: { x: third, y: 0, width: W - 2 * third, height: H }, action: { type: 'uri', uri: CFG.LIFF_URL } },
         { bounds: { x: W - third, y: 0, width: third, height: H }, action: { type: 'postback', data: 'drink', displayText: 'ดื่มน้ำแล้ว 💧' } },
       ],
