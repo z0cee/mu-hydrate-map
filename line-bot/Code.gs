@@ -2,8 +2,8 @@
  * =====================================================================
  *  MU Hydrate Bot — LINE OA นับแก้วน้ำ (Google Apps Script + Google Sheets)
  * =====================================================================
- *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [ดื่มแล้ว +1 / (1 ขวด 500 ml = 2 แก้ว)]
- *  - กด "ดื่มแล้ว" → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
+ *  Rich Menu 3 ช่อง: [ข้อมูล] [แผนที่ (LIFF)] [แก้ว 3/8 / (1 ขวด 500 ml = 2 แก้ว)]
+ *  - แตะแก้ว → บวก 1 แก้วในชีต → บอทตอบ "วันนี้ 3/8 แก้ว"
  *    และเปลี่ยน Rich Menu ของคนนั้นเป็นรูป 3/8 (เตรียมไว้ 9 รูป 0–8)
  *  - กดป้าย "(1 ขวด 500 ml = 2 แก้ว)" ใต้ปุ่ม → บวก 2 แก้ว (1 แก้ว = 250 ml · 8 แก้ว = 2 ลิตร)
  *  - ทุกเที่ยงคืน Rich Menu ทุกคนกลับเป็น 0/8
@@ -39,7 +39,7 @@ const CFG = {
   LIFF_URL: 'https://liff.line.me/2013157863-DrttPXlR',
   IMAGE_BASE: 'https://z0cee.github.io/mu-hydrate-map/line-bot/richmenu/',   // รูป 0.jpg … 8.jpg
   HISTORY_DAYS: 60,
-  BOTTLE_Y: 642,                // Rich Menu ช่องขวา: เหนือเส้นนี้ = +1 แก้ว · ใต้เส้น (ป้าย "1 ขวด") = +2 แก้ว
+  BOTTLE_Y: 600,                // Rich Menu ช่องขวา: แตะเหนือเส้นนี้ (แก้ว/ตัวเลข) = +1 แก้ว · ใต้เส้น (ป้าย "1 ขวด") = +2 แก้ว
   FREEZE_PER_MONTH: 3,          // กู้ไฟได้กี่วันต่อเดือน
   REMIND_HOUR: 15,              // เตือนตอนบ่าย 3
   REMIND_BELOW: 4,              // เตือนเฉพาะคนที่ยังดื่มไม่ถึงเท่านี้
@@ -418,7 +418,7 @@ function infoMsg() {
     '💧 MU Hydrate — Keep Your Day Fresh',
     '',
     'วิธีใช้',
-    '• ดื่มน้ำ 1 แก้ว (250 ml) → กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง',
+    '• ดื่มน้ำ 1 แก้ว (250 ml) → แตะรูปแก้วที่เมนูด้านล่าง',
     '• ดื่มเป็นขวด → กด "(1 ขวด 500 ml = 2 แก้ว)" ใต้ปุ่ม',
     '• เป้าหมายวันละ ' + CFG.GOAL + ' แก้ว = ' + (CFG.GOAL * 250 / 1000) + ' ลิตร',
     '• เมนูจะแสดงความคืบหน้าของคุณ และเริ่มนับใหม่ทุกเที่ยงคืน',
@@ -432,10 +432,10 @@ function infoMsg() {
 function mapMsg() { return textMsg('🗺️ เปิดแผนที่จุดเติมน้ำ ม.มหิดล ศาลายา\n' + CFG.LIFF_URL, [QR_DRINK(), QR_STATS()]); }
 function helpMsg() { return textMsg('พิมพ์ได้: ดื่มน้ำ · ขวด · ยกเลิก · สถิติ · แผนที่ · ข้อมูล · ลบข้อมูล\nหรือกดปุ่มที่เมนูด้านล่างได้เลย 👇', [QR_DRINK(), QR_BOTTLE(), QR_MAP(), QR_STATS()]); }
 function remindMsg() {
-  return textMsg('💧 ' + CFG.REMIND_HOUR + ':00 แล้ว วันนี้ยังดื่มน้ำไม่ถึง ' + CFG.REMIND_BELOW + ' แก้วเลยนะ\nลุกไปเติมน้ำสักแก้ว แล้วกด "ดื่มแล้ว +1" ได้เลย', [QR_DRINK(), QR_BOTTLE(), QR_MAP()]);
+  return textMsg('💧 ' + CFG.REMIND_HOUR + ':00 แล้ว วันนี้ยังดื่มน้ำไม่ถึง ' + CFG.REMIND_BELOW + ' แก้วเลยนะ\nลุกไปเติมน้ำสักแก้ว แล้วแตะรูปแก้วที่เมนูได้เลย', [QR_DRINK(), QR_BOTTLE(), QR_MAP()]);
 }
 function welcomeMsg() {
-  return textMsg('สวัสดี! 💧 ยินดีต้อนรับสู่ MU Hydrate\nดื่มน้ำ 1 แก้ว กด "ดื่มแล้ว +1" ที่เมนูด้านล่าง แล้วมาดื่มให้ครบ ' + CFG.GOAL + ' แก้วด้วยกันนะ\n\nกด "แผนที่" เพื่อหาจุดเติมน้ำฟรีใกล้ตัว', [QR_DRINK(), QR_MAP()]);
+  return textMsg('สวัสดี! 💧 ยินดีต้อนรับสู่ MU Hydrate\nดื่มน้ำ 1 แก้ว แตะรูปแก้วที่เมนูด้านล่าง แล้วมาดื่มให้ครบ ' + CFG.GOAL + ' แก้วด้วยกันนะ\n\nกด "แผนที่" เพื่อหาจุดเติมน้ำฟรีใกล้ตัว', [QR_DRINK(), QR_MAP()]);
 }
 
 /* =====================================================================
@@ -476,9 +476,22 @@ function setup() {
   ScriptApp.newTrigger('resetDaily').timeBased().atHour(0).everyDays(1).inTimezone(CFG.TZ).create();
   ScriptApp.newTrigger('remindDaily').timeBased().atHour(CFG.REMIND_HOUR).nearMinute(0).everyDays(1).inTimezone(CFG.TZ).create();
 
-  // เมนูรายคนเดิมชี้ไปที่เมนูชุดเก่าที่ลบแล้ว → ล้างค่า menu ให้ทุกคนเริ่มที่เมนูเริ่มต้น
-  const sh = sheet('users'), last = sh.getLastRow();
-  if (last >= 2) sh.getRange(2, 6, last - 1, 1).setValue(0);
+  // เมนูรายคนเดิมชี้ไปที่เมนูชุดเก่าที่ลบแล้ว → ใส่เมนูชุดใหม่ให้ตรงกับจำนวนแก้ววันนี้ของแต่ละคน
+  const sh = sheet('users'), last = sh.getLastRow(), today = dateStr(0);
+  if (last >= 2) {
+    const rows = sh.getRange(2, 1, last - 1, USER_COLS.length).getValues(), byLevel = {};
+    const levels = rows.map(function (v) {
+      const lv = v[0] && cellDate(v[1]) === today ? Math.min(+v[2] || 0, CFG.GOAL) : 0;
+      if (lv > 0) (byLevel[lv] = byLevel[lv] || []).push(String(v[0]));
+      return [lv];
+    });
+    Object.keys(byLevel).forEach(function (lv) {
+      for (let i = 0; i < byLevel[lv].length; i += 500) {   // ใส่ได้ครั้งละ 500 คน
+        lineApi('post', '/v2/bot/richmenu/bulk/link', { richMenuId: ids[lv], userIds: byLevel[lv].slice(i, i + 500) });
+      }
+    });
+    sh.getRange(2, 6, last - 1, 1).setValues(levels);
+  }
   console.log('setup เสร็จ: สร้าง Rich Menu ' + ids.length + ' แบบ');
 }
 
